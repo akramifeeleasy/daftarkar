@@ -1,0 +1,10 @@
+node_modules/
+data/*.sqlite
+data/*.sqlite-*
+.freebuff/
+.cloud-attachments/
+.wrangler/
+.dev.vars
+.env
+*.log
+.DS_Store

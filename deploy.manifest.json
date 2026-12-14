@@ -1,0 +1,17 @@
+{
+  "entrypoint": "worker.js",
+  "compatibilityDate": "2025-01-01",
+  "modules": [
+    { "name": "worker.js", "type": "esm", "path": "worker.js" },
+    { "name": "src/api.js", "type": "esm", "path": "src/api.js" },
+    { "name": "src/auth.js", "type": "esm", "path": "src/auth.js" },
+    { "name": "src/sms.js", "type": "esm", "path": "src/sms.js" },
+    { "name": "src/db-d1.js", "type": "esm", "path": "src/db-d1.js" },
+    { "name": "src/migrate.js", "type": "esm", "path": "src/migrate.js" },
+    { "name": "src/seed.js", "type": "esm", "path": "src/seed.js" },
+    { "name": "src/schema.js", "type": "esm", "path": "src/schema.js" },
+    { "name": "public/jalali.js", "type": "esm", "path": "public/jalali.js" }
+  ],
+  "assetsDirectory": "public",
+  "spa": true
+}
