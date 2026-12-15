@@ -463,6 +463,9 @@ function timeField(id, value = "09:00") {
   return `<input id="${id}" class="time-input" type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="5" placeholder="14:30" value="${esc(value)}" />`;
 }
 
+/* Contact value of a meeting or task: a saved contact ("12") or a member ("u5"). */
+const contactRef = (x) => (x && x.contact_user_id ? `u${x.contact_user_id}` : x && x.contact_id ? String(x.contact_id) : "");
+
 function apptItem(a, { showDate = false } = {}) {
   return `<button class="item" data-action="appt-detail" data-id="${a.id}">
     <div class="time">${J.faNum(a.start_time)}${a.end_time ? `<small>${J.faNum(a.end_time)}</small>` : ""}</div>
@@ -644,6 +647,11 @@ async function render() {
 async function viewToday() {
   const d = await api("/api/dashboard");
   state.unread = d.unread;
+  // Keep today's rows in memory so details and edit work from the dashboard too.
+  state.appointments = d.today_appointments || [];
+  const taskMap = new Map();
+  for (const t of [...(d.my_tasks || []), ...(d.due_tasks || [])]) taskMap.set(t.id, t);
+  state.tasks = [...taskMap.values()];
   return state.me.role === "office_manager" ? viewDesk(d) : viewOverview(d);
 }
 
@@ -718,24 +726,24 @@ function viewDesk(d) {
 
     ${canFeature("appointments") ? `<div class="section-title"><h2>برنامهٔ امروز</h2><button data-action="go" data-route="calendar">تقویم هفته ${icon("chevron")}</button></div>
       ${appts.length
-        ? appts.map((a) => `<button class="item agenda ${focus && a.id === focus.id ? "is-next" : ""}" data-action="appt-detail" data-id="${a.id}">
+        ? `<div class="list-2">${appts.map((a) => `<button class="item agenda ${focus && a.id === focus.id ? "is-next" : ""}" data-action="appt-detail" data-id="${a.id}">
             <div class="time">${J.faNum(a.start_time)}${a.end_time ? `<small>${J.faNum(a.end_time)}</small>` : ""}</div>
             <div class="grow"><strong>${esc(a.title)}</strong>
               <span class="meta">${esc(a.contact_name || "بدون مخاطب")}${a.note ? ` • ${esc(a.note)}` : ""}</span></div>
             <span class="chip st-${a.status}">${STATUS_LABEL[a.status] || a.status}</span>
-          </button>`).join("")
+          </button>`).join("")}</div>`
         : `<div class="card muted small" style="text-align:center">برنامهٔ امروز خالی است.</div>`}` : ""}
 
     ${canFeature("tasks") ? `<div class="section-title"><h2>پیگیری‌های من</h2><button data-action="go" data-route="tasks">همهٔ وظایف ${icon("chevron")}</button></div>
-      ${myTasks.length ? myTasks.map((t) => taskItem(t)).join("") : `<div class="card muted small" style="text-align:center">پیگیری بازِ شخصی ندارید.</div>`}` : ""}
+      ${myTasks.length ? `<div class="list-2">${myTasks.map((t) => taskItem(t)).join("")}</div>` : `<div class="card muted small" style="text-align:center">پیگیری بازِ شخصی ندارید.</div>`}` : ""}
 
     ${canFeature("tasks") && teamTasks.length ? `<div class="section-title"><h2>کارهای تیم</h2><button data-action="go" data-route="tasks">مدیریت ${icon("chevron")}</button></div>
-      ${teamTasks.slice(0, 5).map((t) => `<div class="item" data-action="task-detail" data-id="${t.id}">
+      <div class="list-2">${teamTasks.slice(0, 5).map((t) => `<div class="item" data-action="task-detail" data-id="${t.id}">
         <span class="avatar green">${esc(String(t.assignee_name || "؟").trim().charAt(0))}</span>
         <div class="grow"><strong>${esc(t.title)}</strong>
           <span class="meta">${esc(t.assignee_name)} • ${t.due_date === d.today ? "مهلت امروز" : J.formatJalaliShort(t.due_date)}</span></div>
         <span class="chip pr-${t.priority}">${PRIORITY_LABEL[t.priority]}</span>
-      </div>`).join("")}` : ""}
+      </div>`).join("")}</div>` : ""}
 
     ${cash && canFeature("cash") ? `<div class="cash-hero" data-action="go" data-route="cash" style="cursor:pointer">
       <div class="cash-row">
@@ -792,10 +800,10 @@ async function viewOverview(d) {
     ${quick.length ? `<div class="quick-row" style="${quick.length === 1 ? "grid-template-columns:1fr" : ""}">${quick.join("")}</div>` : ""}
 
     ${show("appointments") ? `<div class="section-title"><h2>جلسات امروز</h2><button data-action="go" data-route="calendar">تقویم ${icon("chevron")}</button></div>
-    ${d.today_appointments.length ? d.today_appointments.map((a) => apptItem(a)).join("") : `<div class="card muted small" style="text-align:center">امروز جلسه‌ای ثبت نشده است.</div>`}` : ""}
+    ${d.today_appointments.length ? `<div class="list-2">${d.today_appointments.map((a) => apptItem(a)).join("")}</div>` : `<div class="card muted small" style="text-align:center">امروز جلسه‌ای ثبت نشده است.</div>`}` : ""}
 
     ${show("tasks") ? `<div class="section-title"><h2>وظایف سررسیده</h2><button data-action="go" data-route="tasks">همهٔ وظایف ${icon("chevron")}</button></div>
-    ${d.due_tasks.length ? d.due_tasks.map((t) => taskItem(t)).join("") : `<div class="card muted small" style="text-align:center">وظیفهٔ سررسیده‌ای نیست. آفرین!</div>`}` : ""}
+    ${d.due_tasks.length ? `<div class="list-2">${d.due_tasks.map((t) => taskItem(t)).join("")}</div>` : `<div class="card muted small" style="text-align:center">وظیفهٔ سررسیده‌ای نیست. آفرین!</div>`}` : ""}
 
     ${!showCash && !show("contacts") ? "" : `<div class="row-2" style="margin-top:18px">
       ${showCash ? `<div class="card" style="padding:13px">
@@ -842,7 +850,7 @@ async function viewCalendar() {
       <div><h1>تقویم دفتر</h1><p>${from === today ? "هفت روز پیشِ رو" : `از ${J.relativeDayLabel(from)}`} • ${J.formatJalali(from)}</p></div>
       ${canWrite() ? `<div class="head-actions"><button class="btn ghost sm" data-action="go" data-route="calendar" data-day="today">امروز</button><button class="btn primary sm" data-action="new-appointment">${icon("plus")}جلسه</button></div>` : ""}
     </div>
-    ${days}`;
+    <div class="days-grid">${days}</div>`;
 }
 
 async function viewTasks() {
@@ -865,7 +873,7 @@ async function viewTasks() {
     <div class="chips-row">
       ${chips.map(([k, label]) => `<button class="filter-chip ${filter === k ? "active" : ""}" data-action="filter-tasks" data-filter="${k}">${label}</button>`).join("")}
     </div>
-    ${tasks.length ? tasks.map((t) => taskItem(t, { showOffice: state.me.role === "owner" })).join("") : `<div class="empty">${icon("check")}<p>وظیفه‌ای در این فهرست نیست.</p></div>`}`;
+    ${tasks.length ? `<div class="list-2">${tasks.map((t) => taskItem(t, { showOffice: state.me.role === "owner" })).join("")}</div>` : `<div class="empty">${icon("check")}<p>وظیفه‌ای در این فهرست نیست.</p></div>`}`;
 }
 
 async function viewContacts() {
@@ -881,7 +889,7 @@ async function viewContacts() {
       <input id="contact-search" type="text" value="${esc(q)}" data-search="contacts" placeholder="جست‌وجوی نام، موبایل یا شرکت…" />
     </div>
     ${contacts.length
-      ? contacts.map(
+      ? `<div class="list-2">${contacts.map(
           (c) => c.is_user
             ? `<div class="item static">
                 <span class="avatar green">${esc((c.name || "؟").trim().charAt(0))}</span>
@@ -899,7 +907,7 @@ async function viewContacts() {
                 </div>
                 <span class="chip st-completed">${J.faNum(c.appointment_count)} جلسه</span>
               </button>`,
-        ).join("")
+        ).join("")}</div>`
       : `<div class="empty">${icon("users")}<p>مخاطبی پیدا نشد.</p></div>`}`;
 }
 
@@ -946,23 +954,23 @@ async function viewCash() {
     </div>
     ${tab === "expenses"
       ? ex.expenses.length
-        ? ex.expenses.map(
+        ? `<div class="list-2">${ex.expenses.map(
             (e) => `<div class="item" data-action="${e.has_receipt ? "receipt" : "noop"}" data-id="${e.id}">
               <div class="time">${J.faNum(J.isoToJ(e.date).jd)}<small>${J.MONTHS[J.isoToJ(e.date).jm - 1].slice(0, 4)}</small></div>
               <div class="grow"><strong>${esc(e.category)}</strong>
                 <span class="meta">${esc(e.office_name)}${e.note ? ` • ${esc(e.note)}` : ""}${e.has_receipt ? " • رسید" : ""}</span></div>
               <span class="amount">${J.faMoney(e.amount)}</span>
             </div>`,
-          ).join("")
+          ).join("")}</div>`
         : `<div class="empty">${icon("wallet")}<p>هنوز هزینه‌ای ثبت نشده است.</p></div>`
       : dep.deposits.length
-        ? dep.deposits.map(
+        ? `<div class="list-2">${dep.deposits.map(
             (d) => `<div class="item">
               <div class="time">${J.faNum(J.isoToJ(d.date).jd)}<small>${J.MONTHS[J.isoToJ(d.date).jm - 1].slice(0, 4)}</small></div>
               <div class="grow"><strong>واریز تنخواه</strong><span class="meta">${esc(d.note || d.created_by_name || "")}</span></div>
               <span class="amount" style="color:#8eeac1">+${J.faMoney(d.amount)}</span>
             </div>`,
-          ).join("")
+          ).join("")}</div>`
         : `<div class="empty">${icon("wallet")}<p>واریزی ثبت نشده است.</p></div>`}`;
 }
 
@@ -984,7 +992,7 @@ async function viewNotifications() {
         </div>`
       : ""}
     ${d.notifications.length
-      ? d.notifications.map(
+      ? `<div class="notif-grid">${d.notifications.map(
           (n) => `<div class="notif ${n.read_at ? "" : "unread"}" data-action="notif-read" data-id="${n.id}">
             <h4>${esc(n.title)}</h4>
             <p>${esc(n.body || "")}</p>
@@ -996,7 +1004,7 @@ async function viewNotifications() {
                 </div>`
               : ""}
           </div>`,
-        ).join("")
+        ).join("")}</div>`
       : `<div class="empty">${icon("bell")}<p>اعلانی ندارید.</p></div>`}`;
 }
 
@@ -1009,7 +1017,7 @@ async function viewOffices() {
       <div><h1>دفاتر شرکت</h1><p>${J.faNum(offices.length)} دفتر</p></div>
       <button class="btn primary sm" data-action="new-office">${icon("plus")}دفتر</button>
     </div>
-    ${offices
+    <div class="list-2">${offices
       .map(
         (o) => `<div class="office-card">
           <div style="display:flex;align-items:center;gap:11px">
@@ -1025,7 +1033,7 @@ async function viewOffices() {
           <button class="btn danger sm" style="width:100%;margin-top:8px" data-action="delete-office" data-id="${o.id}">${icon("trash")}حذف دفتر</button>
         </div>`,
       )
-      .join("")}`;
+      .join("")}</div>`;
 }
 
 async function viewTeam() {
@@ -1079,7 +1087,7 @@ async function viewSettings() {
     </div>
     <div class="divider"></div>
     <p class="muted small" style="text-align:center;line-height:2">
-      دفترکار — نسخهٔ ${J.faNum("1.0.3")}<br />
+      دفترکار — نسخهٔ ${J.faNum("1.01")}<br />
       اپ دفتر شرکت: جلسه، وظیفه، مخاطب و تنخواه
       ${state.smsSandbox ? `<br /><span style="opacity:.75">پیامک در حالت آزمایشی است (بدون کلید کاوه‌نگار).</span>` : ""}
     </div>`;
@@ -1132,8 +1140,9 @@ function openMenu() {
 async function openAppointmentForm(appt = null) {
   const { contacts } = canFeature("contacts") ? await api("/api/contacts") : { contacts: [] };
   const isOwner = state.me.role === "owner";
+  const contactSelected = contactRef(appt);
   const contactOptions = `<option value="">بدون مخاطب</option>${contacts
-    .map((c) => `<option value="${c.id}" ${appt && appt.contact_id === c.id ? "selected" : ""}>${esc(c.name)}${c.company_name ? ` — ${esc(c.company_name)}` : ""}</option>`)
+    .map((c) => `<option value="${c.id}" ${appt && contactSelected === String(c.id) ? "selected" : ""}>${esc(c.name)}${c.company_name ? ` — ${esc(c.company_name)}` : ""}</option>`)
     .join("")}`;
   const status = appt?.status || "scheduled";
   openModal({
@@ -1170,7 +1179,7 @@ function openAppointmentDetail(id) {
       ${a.note ? `<p class="muted small" style="margin-top:10px">${esc(a.note)}</p>` : ""}`,
     footer: `<div class="modal-actions">
       ${canWrite() && allowed.length ? allowed.map((s) => `<button class="btn ${s === "cancelled" ? "danger" : "ghost"}" data-action="appt-status" data-id="${a.id}" data-status="${s}">${nextLabel[s]}</button>`).join("") : ""}
-      ${canWrite() && a.status !== "completed" && a.status !== "cancelled" ? `<button class="btn ghost" data-action="edit-appt" data-id="${a.id}">${icon("edit")}ویرایش</button>` : ""}
+      ${canWrite() ? `<button class="btn ghost" data-action="edit-appt" data-id="${a.id}">${icon("edit")}ویرایش</button>` : ""}
       ${canWrite() ? `<button class="btn danger" data-action="delete-appt" data-id="${a.id}">${icon("trash")}حذف جلسه</button>` : ""}
     </div>`,
   });
@@ -1212,7 +1221,7 @@ async function openTaskForm(task = null) {
         <label class="field"><span>وضعیت</span><select id="status">${Object.entries(TASK_STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${(task?.status || "todo") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       </div>
       ${!isTeam ? `<label class="field"><span>مسئول</span><select id="assignee"><option value="">بدون مسئول</option>${users.map((u) => `<option value="${u.id}" ${task?.assignee_user_id === u.id ? "selected" : ""}>${esc(u.name)}${isOwner ? esc(officeName(u.id)) : ""}</option>`).join("")}</select></label>` : ""}
-      ${isTeam ? "" : `<label class="field"><span>مخاطب (اختیاری)</span><select id="contact"><option value="">بدون مخاطب</option>${contacts.map((c) => `<option value="${c.id}" ${task?.contact_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`}
+      ${isTeam ? "" : `<label class="field"><span>مخاطب (اختیاری)</span><select id="contact"><option value="">بدون مخاطب</option>${contacts.map((c) => `<option value="${c.id}" ${task && contactRef(task) === String(c.id) ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`}
       <label class="field"><span>توضیح (اختیاری)</span><textarea id="note" placeholder="جزئیات وظیفه">${esc(task?.note || "")}</textarea></label>
       <button class="btn primary block" type="submit">${task ? "ذخیرهٔ تغییرات" : "ثبت وظیفه"}</button>
     </form>`,
@@ -1711,10 +1720,10 @@ const forms = {
       title: val("title"),
       priority: val("priority"),
       status: val("status"),
-      contact_id: val("contact") || null,
       note: val("note"),
       due_date: el("no-due")?.checked ? null : readDate("task-due"),
     };
+    if (el("contact")) payload.contact_id = val("contact") || null;
     if (val("office_id")) payload.office_id = Number(val("office_id"));
     if (el("assignee")) payload.assignee_user_id = val("assignee") || null;
     if (id) {

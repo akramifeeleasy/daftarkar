@@ -184,6 +184,29 @@ export function createApi(db) {
     return (await officeOf(user, requested)).id;
   }
 
+  /* A contact is either a saved contact ("12") or a member of the company ("u5"). */
+  async function resolveContactRef(user, raw) {
+    const text = String(raw ?? "").trim();
+    if (!text) return { contact_id: null, contact_user_id: null };
+    const member = /^u(\d+)$/.exec(text);
+    if (member) {
+      const person = await one("SELECT id FROM users WHERE id = ? AND company_id = ? AND active = 1", Number(member[1]), user.company_id);
+      if (!person) throw new ApiError("مخاطب یافت نشد.", 404);
+      return { contact_id: null, contact_user_id: person.id };
+    }
+    const contact = await one("SELECT id FROM contacts WHERE id = ? AND company_id = ?", Number(text), user.company_id);
+    if (!contact) throw new ApiError("مخاطب یافت نشد.", 404);
+    return { contact_id: contact.id, contact_user_id: null };
+  }
+
+  /* Tasks that an office manager makes for themselves stay private from the owner,
+     unless the owner is picked as the contact of that task. */
+  const ownerPrivateTaskSql = ` AND NOT (
+    (t.assignee_user_id IS NULL OR t.assignee_user_id = t.created_by_user_id)
+    AND COALESCE(t.contact_user_id, 0) != ?
+    AND EXISTS (SELECT 1 FROM users cr WHERE cr.id = t.created_by_user_id AND cr.role = 'office_manager')
+  )`;
+
   async function company(user) {
     return await one("SELECT * FROM companies WHERE id = ?", user.company_id);
   }
@@ -260,8 +283,9 @@ export function createApi(db) {
     const today = todayISO();
     const tomorrow = addDays(today, 1);
     const appts = await all(
-      `SELECT a.*, o.name AS office_name, c.name AS contact_name FROM appointments a
+      `SELECT a.*, o.name AS office_name, COALESCE(c.name, cu.name) AS contact_name FROM appointments a
        JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id
+       LEFT JOIN users cu ON cu.id = a.contact_user_id
        WHERE a.company_id = ? AND a.date IN (?,?) AND a.status IN ('scheduled','confirmed')`,
       user.company_id, today, tomorrow,
     );
@@ -600,10 +624,12 @@ export function createApi(db) {
   // ---- appointments ----
   async function appointmentQuery(user, from, to, officeId) {
     const params = [user.company_id];
-    let sql = `SELECT a.*, o.name AS office_name, c.name AS contact_name, c.phone AS contact_phone,
+    let sql = `SELECT a.*, o.name AS office_name, COALESCE(c.name, cu.name) AS contact_name,
+                 COALESCE(c.phone, cu.phone) AS contact_phone,
                  u.name AS created_by_name
                FROM appointments a JOIN offices o ON o.id = a.office_id
                LEFT JOIN contacts c ON c.id = a.contact_id
+               LEFT JOIN users cu ON cu.id = a.contact_user_id
                LEFT JOIN users u ON u.id = a.created_by_user_id
                WHERE a.company_id = ? AND a.date >= ? AND a.date <= ?`;
     params.push(from, to);
@@ -635,21 +661,17 @@ export function createApi(db) {
     const start = requireTime(body.start_time, "ساعت شروع");
     const end = optionalTime(body.end_time, "ساعت پایان");
     if (end && end <= start) throw new ApiError("ساعت پایان باید بعد از شروع باشد.");
-    let contactId = null;
-    if (body.contact_id) {
-      const contact = await one("SELECT id FROM contacts WHERE id = ? AND company_id = ?", Number(body.contact_id), user.company_id);
-      if (!contact) throw new ApiError("مخاطب یافت نشد.", 404);
-      contactId = contact.id;
-    }
+    let contact = { contact_id: null, contact_user_id: null };
+    if (body.contact_id) contact = await resolveContactRef(user, body.contact_id);
     // An office manager can ask the owner to approve the meeting. Without that
     // request the meeting starts as confirmed.
     const needsApproval = body.needs_approval === true || body.needs_approval === 1 || body.needs_approval === "1";
     const status = needsApproval ? "scheduled" : "confirmed";
     const ts = now();
     const apptRow = await run(
-      `INSERT INTO appointments (company_id, office_id, title, contact_id, date, start_time, end_time, status, needs_approval, note, created_by_user_id, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      user.company_id, officeId, title, contactId, date, start, end, status, needsApproval ? 1 : 0, body.note || null, user.id, ts, ts,
+      `INSERT INTO appointments (company_id, office_id, title, contact_id, contact_user_id, date, start_time, end_time, status, needs_approval, note, created_by_user_id, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      user.company_id, officeId, title, contact.contact_id, contact.contact_user_id, date, start, end, status, needsApproval ? 1 : 0, body.note || null, user.id, ts, ts,
     );
     const id = Number(apptRow.lastInsertRowid);
     if (needsApproval) {
@@ -659,8 +681,9 @@ export function createApi(db) {
         `${officeRow?.name || ""} — ${date} ساعت ${start}`, `approval:appt:${id}`);
     }
     return json({ appointment: await one(
-      `SELECT a.*, o.name AS office_name, c.name AS contact_name FROM appointments a
-       JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id WHERE a.id = ?`, id) });
+      `SELECT a.*, o.name AS office_name, COALESCE(c.name, cu.name) AS contact_name FROM appointments a
+       JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id
+       LEFT JOIN users cu ON cu.id = a.contact_user_id WHERE a.id = ?`, id) });
   });
 
   route("PATCH", /^\/api\/appointments\/(\d+)$/, async ({ user, params, body }) => {
@@ -686,25 +709,48 @@ export function createApi(db) {
       updates.push("status = ?");
       values.push(body.status);
     }
-    if (body.title !== undefined) { updates.push("title = ?"); values.push(requireText(body.title, "عنوان جلسه", 160)); }
-    if (body.date !== undefined) { updates.push("date = ?"); values.push(requireIsoDate(body.date, "تاریخ")); }
-    if (body.start_time !== undefined) { updates.push("start_time = ?"); values.push(requireTime(body.start_time, "ساعت شروع")); }
-    if (body.end_time !== undefined) { updates.push("end_time = ?"); values.push(optionalTime(body.end_time, "ساعت پایان")); }
-    if (body.note !== undefined) { updates.push("note = ?"); values.push(body.note || null); }
+    let contentChanged = false;
+    if (body.title !== undefined) { const title = requireText(body.title, "عنوان جلسه", 160); if (title !== appt.title) contentChanged = true; updates.push("title = ?"); values.push(title); }
+    if (body.date !== undefined) { const date = requireIsoDate(body.date, "تاریخ"); if (date !== appt.date) contentChanged = true; updates.push("date = ?"); values.push(date); }
+    if (body.start_time !== undefined) { const start = requireTime(body.start_time, "ساعت شروع"); if (start !== appt.start_time) contentChanged = true; updates.push("start_time = ?"); values.push(start); }
+    if (body.end_time !== undefined) { const end = optionalTime(body.end_time, "ساعت پایان"); if ((end || null) !== (appt.end_time || null)) contentChanged = true; updates.push("end_time = ?"); values.push(end); }
+    if (body.note !== undefined) { const note = body.note || null; if ((note || null) !== (appt.note || null)) contentChanged = true; updates.push("note = ?"); values.push(note); }
     if (body.contact_id !== undefined) {
-      if (body.contact_id) {
-        const contact = await one("SELECT id FROM contacts WHERE id = ? AND company_id = ?", Number(body.contact_id), user.company_id);
-        if (!contact) throw new ApiError("مخاطب یافت نشد.", 404);
-        updates.push("contact_id = ?"); values.push(contact.id);
-      } else { updates.push("contact_id = ?"); values.push(null); }
+      const contact = await resolveContactRef(user, body.contact_id);
+      if (Number(contact.contact_id || 0) !== Number(appt.contact_id || 0) || Number(contact.contact_user_id || 0) !== Number(appt.contact_user_id || 0)) contentChanged = true;
+      updates.push("contact_id = ?", "contact_user_id = ?");
+      values.push(contact.contact_id, contact.contact_user_id);
     }
     if (!updates.length) return json({ appointment: appt });
     updates.push("updated_at = ?"); values.push(now());
     values.push(appt.id);
     await run(`UPDATE appointments SET ${updates.join(", ")} WHERE id = ?`, ...values);
-    return json({ appointment: await one(
-      `SELECT a.*, o.name AS office_name, c.name AS contact_name FROM appointments a
-       JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id WHERE a.id = ?`, appt.id) });
+    const updated = await one(
+      `SELECT a.*, o.name AS office_name, COALESCE(c.name, cu.name) AS contact_name FROM appointments a
+       JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id
+       LEFT JOIN users cu ON cu.id = a.contact_user_id WHERE a.id = ?`, appt.id);
+    if (contentChanged) {
+      // Send a notification to the people of the meeting when its details change.
+      const wanted = new Set();
+      for (const id of [updated.contact_user_id, updated.created_by_user_id]) {
+        const n = Number(id);
+        if (n && n !== Number(user.id)) wanted.add(n);
+      }
+      if (wanted.size) {
+        const ids = [...wanted];
+        const people = await all(
+          `SELECT id FROM users WHERE company_id = ? AND active = 1 AND id IN (${ids.map(() => "?").join(",")})`,
+          user.company_id, ...ids,
+        );
+        const stamp = now();
+        const when = `${updated.date} ساعت ${updated.start_time}${updated.end_time ? ` تا ${updated.end_time}` : ""}`;
+        for (const person of people) {
+          await notify(user.company_id, person.id, "appointment_updated", `جلسه ویرایش شد: ${updated.title}`,
+            `${updated.office_name || ""} — ${when}`, `appt_edit:${updated.id}:${stamp}:${person.id}`);
+        }
+      }
+    }
+    return json({ appointment: updated });
   });
 
   route("DELETE", /^\/api\/appointments\/(\d+)$/, async ({ user, params }) => {
@@ -760,7 +806,7 @@ export function createApi(db) {
     const ROLE_NAMES = { owner: "مدیر شرکت", office_manager: "رئیس دفتر", team: "همکار" };
     const userParams = [user.company_id];
     let userSql = "SELECT id, name, phone, role, office_id FROM users WHERE company_id = ? AND active = 1";
-    if (user.role !== "owner") { userSql += " AND office_id = ?"; userParams.push(user.office_id); }
+    if (user.role !== "owner") { userSql += " AND (office_id = ? OR role = 'owner')"; userParams.push(user.office_id); }
     if (q) {
       userSql += " AND (name LIKE ? OR phone LIKE ?)";
       const like = `%${q}%`;
@@ -833,15 +879,20 @@ export function createApi(db) {
   route("GET", /^\/api\/tasks$/, async ({ user, url }) => {
     requireFeature(user, "tasks");
     const params = [user.company_id];
-    let sql = `SELECT t.*, u.name AS assignee_name, c.name AS contact_name, o.name AS office_name,
+    let sql = `SELECT t.*, u.name AS assignee_name, COALESCE(c.name, cu.name) AS contact_name, o.name AS office_name,
                  u2.name AS creator_name
                FROM tasks t JOIN offices o ON o.id = t.office_id
                LEFT JOIN users u ON u.id = t.assignee_user_id
                LEFT JOIN users u2 ON u2.id = t.created_by_user_id
                LEFT JOIN contacts c ON c.id = t.contact_id
+               LEFT JOIN users cu ON cu.id = t.contact_user_id
                WHERE t.company_id = ?`;
     if (user.role !== "owner") { sql += " AND t.office_id = ?"; params.push(user.office_id); }
-    else if (url.searchParams.get("office_id")) { sql += " AND t.office_id = ?"; params.push(Number(url.searchParams.get("office_id"))); }
+    else {
+      sql += ownerPrivateTaskSql;
+      params.push(user.id);
+      if (url.searchParams.get("office_id")) { sql += " AND t.office_id = ?"; params.push(Number(url.searchParams.get("office_id"))); }
+    }
     if (url.searchParams.get("mine") === "1") { sql += " AND t.assignee_user_id = ?"; params.push(user.id); }
     const status = url.searchParams.get("status");
     if (status === "open") sql += " AND t.status IN ('todo','in_progress')";
@@ -870,12 +921,13 @@ export function createApi(db) {
       if (!target) throw new ApiError("مسئول یافت نشد.", 404);
       assignee = target.id;
     }
+    const contact = body.contact_id ? await resolveContactRef(user, body.contact_id) : { contact_id: null, contact_user_id: null };
     const ts = now();
     const taskRow = await run(
-      `INSERT INTO tasks (company_id, office_id, title, note, due_date, priority, status, assignee_user_id, contact_id, created_by_user_id, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO tasks (company_id, office_id, title, note, due_date, priority, status, assignee_user_id, contact_id, contact_user_id, created_by_user_id, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       user.company_id, officeId, title, body.note || null, dueDate, priority, "todo", assignee,
-      body.contact_id ? Number(body.contact_id) : null, user.id, ts, ts,
+      contact.contact_id, contact.contact_user_id, user.id, ts, ts,
     );
     const id = Number(taskRow.lastInsertRowid);
     return json({ task: await one("SELECT * FROM tasks WHERE id = ?", id) });
@@ -905,7 +957,11 @@ export function createApi(db) {
       updates.push("assignee_user_id = ?"); values.push(body.assignee_user_id ? Number(body.assignee_user_id) : null);
     }
     if (body.note !== undefined) { updates.push("note = ?"); values.push(body.note || null); }
-    if (body.contact_id !== undefined) { updates.push("contact_id = ?"); values.push(body.contact_id ? Number(body.contact_id) : null); }
+    if (body.contact_id !== undefined) {
+      const contact = await resolveContactRef(user, body.contact_id);
+      updates.push("contact_id = ?", "contact_user_id = ?");
+      values.push(contact.contact_id, contact.contact_user_id);
+    }
     if (!updates.length) return json({ task });
     updates.push("updated_at = ?"); values.push(now());
     values.push(task.id);
@@ -1153,21 +1209,35 @@ export function createApi(db) {
 
     const todayAppointments = perms.includes("appointments")
       ? await all(
-          `SELECT a.*, o.name AS office_name, c.name AS contact_name FROM appointments a
+          `SELECT a.*, o.name AS office_name, COALESCE(c.name, cu.name) AS contact_name FROM appointments a
            JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id
+           LEFT JOIN users cu ON cu.id = a.contact_user_id
            WHERE a.company_id = ? AND a.date = ? AND a.status != 'cancelled'${apptOfficeSql}
            ORDER BY a.start_time`,
           user.company_id, today, ...officeParams,
         )
       : [];
+    let dueScopeSql = "";
+    const dueParams = [user.company_id, today];
+    if (user.role === "team") {
+      dueScopeSql = " AND (t.assignee_user_id = ? OR t.created_by_user_id = ?)";
+      dueParams.push(user.id, user.id);
+    } else if (user.role === "owner") {
+      dueScopeSql = ownerPrivateTaskSql;
+      dueParams.push(user.id);
+    } else {
+      dueScopeSql = taskOfficeSql;
+      dueParams.push(user.office_id);
+    }
+    dueParams.push(today);
     const dueTasks = perms.includes("tasks")
       ? await all(
           `SELECT t.*, u.name AS assignee_name, o.name AS office_name FROM tasks t
            JOIN offices o ON o.id = t.office_id LEFT JOIN users u ON u.id = t.assignee_user_id
            WHERE t.company_id = ? AND t.status IN ('todo','in_progress') AND t.due_date IS NOT NULL AND t.due_date <= ?
-           ${user.role === "team" ? " AND (t.assignee_user_id = ? OR t.created_by_user_id = ?)" : taskOfficeSql}
+           ${dueScopeSql}
            ORDER BY CASE WHEN t.due_date < ? THEN 0 ELSE 1 END, t.priority DESC LIMIT 8`,
-          user.company_id, today, ...(user.role === "team" ? [user.id, user.id] : officeParams), today,
+          ...dueParams,
         )
       : [];
     const unread = (await one("SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND read_at IS NULL", user.id)).c;
@@ -1201,8 +1271,9 @@ export function createApi(db) {
       : [];
     const myAppointments = perms.includes("appointments")
       ? await all(
-          `SELECT a.*, o.name AS office_name, c.name AS contact_name FROM appointments a
+          `SELECT a.*, o.name AS office_name, COALESCE(c.name, cu.name) AS contact_name FROM appointments a
            JOIN offices o ON o.id = a.office_id LEFT JOIN contacts c ON c.id = a.contact_id
+           LEFT JOIN users cu ON cu.id = a.contact_user_id
            WHERE a.company_id = ? AND a.created_by_user_id = ? AND a.date >= ? AND a.status != 'cancelled'
            ORDER BY a.date, a.start_time LIMIT 6`,
           user.company_id, user.id, today,

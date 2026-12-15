@@ -16,6 +16,13 @@ export async function migrate(db) {
   if (!apptCols.some((c) => c.name === "needs_approval")) {
     await db.exec("ALTER TABLE appointments ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0");
   }
+  if (!apptCols.some((c) => c.name === "contact_user_id")) {
+    await db.exec("ALTER TABLE appointments ADD COLUMN contact_user_id INTEGER");
+  }
+  const taskCols = await db.query("PRAGMA table_info(tasks)").all();
+  if (!taskCols.some((c) => c.name === "contact_user_id")) {
+    await db.exec("ALTER TABLE tasks ADD COLUMN contact_user_id INTEGER");
+  }
   if (!cols.some((c) => c.name === "login_attempts")) {
     await db.exec("ALTER TABLE users ADD COLUMN login_attempts INTEGER NOT NULL DEFAULT 0");
   }

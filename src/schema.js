@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS appointments (
   office_id INTEGER NOT NULL,
   title TEXT NOT NULL,
   contact_id INTEGER,
+  contact_user_id INTEGER,
   date TEXT NOT NULL,
   start_time TEXT NOT NULL,
   end_time TEXT,
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   status TEXT NOT NULL DEFAULT 'todo',
   assignee_user_id INTEGER,
   contact_id INTEGER,
+  contact_user_id INTEGER,
   created_by_user_id INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

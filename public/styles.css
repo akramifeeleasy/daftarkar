@@ -464,3 +464,53 @@ select option { background-color: #241b31; color: #f5effc; }
 .quick-row.four .quick { padding: 11px 4px; font-size: 11.5px; gap: 4px; }
 .quick-row.four .quick .ic { width: 18px; height: 18px; }
 .item.agenda.is-next { border-color: rgba(255, 122, 41, 0.5); background: linear-gradient(160deg, rgba(255, 122, 41, 0.12), var(--card)); }
+
+/* ---------- info tiles + desktop layout ---------- */
+.kpi {
+  display: grid; grid-template-columns: 1fr; align-content: start; gap: 2px;
+  position: relative; overflow: hidden; padding: 12px;
+}
+.kpi-ico {
+  width: 34px; height: 34px; border-radius: 11px; margin-bottom: 8px;
+  display: grid; place-items: center; background: rgba(255, 122, 41, 0.13);
+}
+.kpi-ico .ic { width: 18px; height: 18px; }
+.kpi:nth-child(2) .kpi-ico { background: rgba(62, 207, 142, 0.14); }
+.kpi:nth-child(3) .kpi-ico { background: rgba(139, 92, 246, 0.16); }
+.kpi strong { font-size: 23px; line-height: 1.15; }
+.kpi small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-2 { display: block; }
+.list-2 > * { margin-bottom: 8px; }
+.notif-grid { display: block; }
+.notif-grid > .notif { margin-bottom: 8px; }
+@media (min-width: 640px) {
+  .kpi {
+    grid-template-columns: auto 1fr; grid-template-rows: auto auto;
+    column-gap: 11px; row-gap: 0; align-items: center; padding: 14px 15px;
+  }
+  .kpi-ico { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 13px; margin-bottom: 0; }
+  .kpi strong { align-self: end; }
+  .kpi small { align-self: start; }
+}
+@media (min-width: 900px) {
+  .app { max-width: 1040px; margin-inline: auto; }
+  .topbar { padding: 14px 20px 12px; }
+  .view { padding: 22px 20px 12px; }
+  .tabbar {
+    left: 50%; right: auto; transform: translateX(-50%);
+    bottom: 14px; width: min(720px, calc(100vw - 32px));
+    border: 1px solid var(--line); border-radius: 20px; padding: 6px 8px;
+    box-shadow: var(--shadow);
+  }
+  .tab { flex-direction: row; justify-content: center; gap: 7px; font-size: 12.5px; padding: 9px 8px; }
+  .tab .ic { width: 18px; height: 18px; }
+  .list-2, .notif-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px; align-items: start;
+  }
+  .list-2 > *, .notif-grid > .notif { margin-bottom: 0; }
+  .days-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .days-grid .day-block { margin-bottom: 0 !important; }
+  .notif { padding: 14px 15px; }
+  .kpi:hover { transform: translateY(-1px); }
+}
