@@ -19,6 +19,9 @@ export async function migrate(db) {
   if (!apptCols.some((c) => c.name === "contact_user_id")) {
     await db.exec("ALTER TABLE appointments ADD COLUMN contact_user_id INTEGER");
   }
+  if (!apptCols.some((c) => c.name === "location")) {
+    await db.exec("ALTER TABLE appointments ADD COLUMN location TEXT");
+  }
   const taskCols = await db.query("PRAGMA table_info(tasks)").all();
   if (!taskCols.some((c) => c.name === "contact_user_id")) {
     await db.exec("ALTER TABLE tasks ADD COLUMN contact_user_id INTEGER");

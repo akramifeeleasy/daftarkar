@@ -1,6 +1,6 @@
 {
   "name": "daftarkar",
-  "version": "1.01",
+  "version": "1.02",
   "private": true,
   "type": "module",
   "description": "دفترکار — مدیریت دفاتر، جلسات، وظایف، مخاطبین و تنخواه شرکت",

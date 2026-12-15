@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS appointments (
   end_time TEXT,
   status TEXT NOT NULL DEFAULT 'scheduled',
   needs_approval INTEGER NOT NULL DEFAULT 0,
+  location TEXT,
   note TEXT,
   created_by_user_id INTEGER,
   created_at TEXT NOT NULL,

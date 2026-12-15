@@ -94,6 +94,13 @@ function requireText(value, field, max = 200) {
   return text;
 }
 
+function optionalText(value, field, max = 300) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  if (text.length > max) throw new ApiError(`${field} بیش از حد طولانی است.`);
+  return text;
+}
+
 function requireAmount(value, field = "مبلغ") {
   const amount = Number(toLatinDigits(value).replace(/[^\d]/g, ""));
   if (!Number.isInteger(amount) || amount <= 0) throw new ApiError(`${field} باید عددی بزرگ‌تر از صفر باشد.`);
@@ -180,6 +187,12 @@ export function createApi(db) {
     if (user.role !== "owner") {
       if (!user.office_id) throw new ApiError("دفتر شما مشخص نشده است.", 403);
       return (await officeOf(user, user.office_id)).id;
+    }
+    if (!requested) {
+      // The owner's forms no longer ask for the office; use the first office.
+      const first = await one("SELECT id FROM offices WHERE company_id = ? ORDER BY id LIMIT 1", user.company_id);
+      if (!first) throw new ApiError("اول یک دفتر بسازید.");
+      return Number(first.id);
     }
     return (await officeOf(user, requested)).id;
   }
@@ -666,12 +679,13 @@ export function createApi(db) {
     // An office manager can ask the owner to approve the meeting. Without that
     // request the meeting starts as confirmed.
     const needsApproval = body.needs_approval === true || body.needs_approval === 1 || body.needs_approval === "1";
+    const location = optionalText(body.location, "مکان جلسه", 300);
     const status = needsApproval ? "scheduled" : "confirmed";
     const ts = now();
     const apptRow = await run(
-      `INSERT INTO appointments (company_id, office_id, title, contact_id, contact_user_id, date, start_time, end_time, status, needs_approval, note, created_by_user_id, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      user.company_id, officeId, title, contact.contact_id, contact.contact_user_id, date, start, end, status, needsApproval ? 1 : 0, body.note || null, user.id, ts, ts,
+      `INSERT INTO appointments (company_id, office_id, title, contact_id, contact_user_id, date, start_time, end_time, status, needs_approval, location, note, created_by_user_id, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      user.company_id, officeId, title, contact.contact_id, contact.contact_user_id, date, start, end, status, needsApproval ? 1 : 0, location, body.note || null, user.id, ts, ts,
     );
     const id = Number(apptRow.lastInsertRowid);
     if (needsApproval) {
@@ -715,6 +729,11 @@ export function createApi(db) {
     if (body.start_time !== undefined) { const start = requireTime(body.start_time, "ساعت شروع"); if (start !== appt.start_time) contentChanged = true; updates.push("start_time = ?"); values.push(start); }
     if (body.end_time !== undefined) { const end = optionalTime(body.end_time, "ساعت پایان"); if ((end || null) !== (appt.end_time || null)) contentChanged = true; updates.push("end_time = ?"); values.push(end); }
     if (body.note !== undefined) { const note = body.note || null; if ((note || null) !== (appt.note || null)) contentChanged = true; updates.push("note = ?"); values.push(note); }
+    if (body.location !== undefined) {
+      const location = optionalText(body.location, "مکان جلسه", 300);
+      if ((location || null) !== (appt.location || null)) contentChanged = true;
+      updates.push("location = ?"); values.push(location);
+    }
     if (body.contact_id !== undefined) {
       const contact = await resolveContactRef(user, body.contact_id);
       if (Number(contact.contact_id || 0) !== Number(appt.contact_id || 0) || Number(contact.contact_user_id || 0) !== Number(appt.contact_user_id || 0)) contentChanged = true;
@@ -746,7 +765,7 @@ export function createApi(db) {
         const when = `${updated.date} ساعت ${updated.start_time}${updated.end_time ? ` تا ${updated.end_time}` : ""}`;
         for (const person of people) {
           await notify(user.company_id, person.id, "appointment_updated", `جلسه ویرایش شد: ${updated.title}`,
-            `${updated.office_name || ""} — ${when}`, `appt_edit:${updated.id}:${stamp}:${person.id}`);
+            `${updated.office_name || ""} — ${when}${updated.location ? ` — ${updated.location}` : ""}`, `appt_edit:${updated.id}:${stamp}:${person.id}`);
         }
       }
     }

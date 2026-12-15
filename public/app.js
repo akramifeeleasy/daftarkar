@@ -63,6 +63,10 @@ const clashCount = (list) => {
 const NOTEBOOK_MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3.5" width="11.5" height="17" rx="2.4"/><path d="M4.5 7.5H9M4.5 12H9M4.5 16.5H9"/><path d="M11.5 9.5h5M11.5 14h3.5"/></svg>';
 const roleLabel = (role) =>
   ({ owner: "مدیر شرکت", office_manager: "رئیس دفتر", team: "همکار دفتر" })[role] || role;
+/* Put the job-title tag right before the person's name in every panel. */
+const helloName = () => `<h1>سلام <span class="role-pill inline">${esc(roleLabel(state.me.role))}</span> ${esc(state.me.name)}</h1>`;
+const sortByTime = (list) =>
+  [...list].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.start_time || "").localeCompare(String(b.start_time || "")));
 
 /* Features that the owner can switch on or off for each member. */
 const FEATURE_LABELS = {
@@ -471,7 +475,7 @@ function apptItem(a, { showDate = false } = {}) {
     <div class="time">${J.faNum(a.start_time)}${a.end_time ? `<small>${J.faNum(a.end_time)}</small>` : ""}</div>
     <div class="grow">
       <strong>${esc(a.title)}</strong>
-      <span class="meta">${showDate ? `${J.formatJalaliShort(a.date)} • ` : ""}${esc(a.office_name || "")}${a.contact_name ? ` • ${esc(a.contact_name)}` : ""}</span>
+      <span class="meta">${showDate ? `${J.formatJalaliShort(a.date)} • ` : ""}${esc(a.office_name || "")}${a.contact_name ? ` • ${esc(a.contact_name)}` : ""}${a.location ? ` • ${esc(a.location)}` : ""}</span>
     </div>
     <span class="chip st-${a.status}">${STATUS_LABEL[a.status] || a.status}</span>
   </button>`;
@@ -658,7 +662,7 @@ async function viewToday() {
 /* The office manager's desk: the boss's day, follow-ups and the team's work. */
 function viewDesk(d) {
   const officeName = state.offices.find((o) => o.id === state.me.office_id)?.name || "دفتر";
-  const appts = d.today_appointments || [];
+  const appts = sortByTime(d.today_appointments || []);
   const now = nowClock();
   const live = appts.find((a) => a.start_time <= now && (!a.end_time || a.end_time > now));
   const next = appts.find((a) => a.start_time > now);
@@ -687,8 +691,8 @@ function viewDesk(d) {
     <div class="hello desk-head">
       <div>
         <small>${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}</small>
-        <h1>سلام ${esc(state.me.name)}</h1>
-        <p class="desk-role">${roleLabel("office_manager")} • ${esc(officeName)}</p>
+        ${helloName()}
+        <p class="desk-role">${esc(officeName)}</p>
       </div>
       <div class="hello-side">
         <button class="mode-btn" data-action="dashboard-layout" title="چیدمان داشبورد">${icon("grid")}<span>چیدمان</span></button>
@@ -701,6 +705,7 @@ function viewDesk(d) {
             <div class="nm-top"><span class="nm-label">${live ? "همین حالا" : "جلسهٔ بعدی"}</span><span class="chip ${meetingState(focus).cls}">${meetingState(focus).text}</span></div>
             <strong class="nm-title">${esc(focus.title)}</strong>
             <div class="nm-meta">${J.faNum(focus.start_time)}${focus.end_time ? ` تا ${J.faNum(focus.end_time)}` : ""} • ${esc(focus.office_name || officeName)}${focus.contact_name ? ` • ${esc(focus.contact_name)}` : ""}</div>
+            ${focus.location ? `<div class="nm-location">${icon("building")}<span>${esc(focus.location)}</span></div>` : ""}
             ${focus.note ? `<p class="nm-note">${esc(focus.note)}</p>` : ""}
             <button class="btn primary block sm" style="margin-top:12px" data-action="appt-detail" data-id="${focus.id}">دستور کار و تغییر وضعیت</button>
           </div>`
@@ -757,6 +762,7 @@ function viewDesk(d) {
 
 async function viewOverview(d) {
   const role = state.me.role;
+  const todaySorted = sortByTime(d.today_appointments || []);
   const cash = d.cash;
   const writer = role !== "team";
   const show = (key) => canFeature(key) && !dashboardHidden().includes(key);
@@ -771,10 +777,9 @@ async function viewOverview(d) {
     <div class="hello">
       <div>
         <small>${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}</small>
-        <h1>سلام ${esc(state.me.name)}</h1>
+        ${helloName()}
       </div>
       <div class="hello-side">
-        <span class="role-pill">${roleLabel(role)}</span>
         <button class="mode-btn" data-action="dashboard-layout" title="چیدمان داشبورد">${icon("grid")}<span>چیدمان داشبورد</span></button>
       </div>
     </div>
@@ -800,7 +805,7 @@ async function viewOverview(d) {
     ${quick.length ? `<div class="quick-row" style="${quick.length === 1 ? "grid-template-columns:1fr" : ""}">${quick.join("")}</div>` : ""}
 
     ${show("appointments") ? `<div class="section-title"><h2>جلسات امروز</h2><button data-action="go" data-route="calendar">تقویم ${icon("chevron")}</button></div>
-    ${d.today_appointments.length ? `<div class="list-2">${d.today_appointments.map((a) => apptItem(a)).join("")}</div>` : `<div class="card muted small" style="text-align:center">امروز جلسه‌ای ثبت نشده است.</div>`}` : ""}
+    ${todaySorted.length ? `<div class="list-2">${todaySorted.map((a) => apptItem(a)).join("")}</div>` : `<div class="card muted small" style="text-align:center">امروز جلسه‌ای ثبت نشده است.</div>`}` : ""}
 
     ${show("tasks") ? `<div class="section-title"><h2>وظایف سررسیده</h2><button data-action="go" data-route="tasks">همهٔ وظایف ${icon("chevron")}</button></div>
     ${d.due_tasks.length ? `<div class="list-2">${d.due_tasks.map((t) => taskItem(t)).join("")}</div>` : `<div class="card muted small" style="text-align:center">وظیفهٔ سررسیده‌ای نیست. آفرین!</div>`}` : ""}
@@ -828,9 +833,10 @@ async function viewCalendar() {
   const from = state.calendarFrom || today;
   const to = J.addDays(from, 6);
   const { appointments } = await api(`/api/appointments?from=${from}&to=${to}`);
-  state.appointments = appointments;
+  const sorted = sortByTime(appointments);
+  state.appointments = sorted;
   const byDay = {};
-  for (const a of appointments) (byDay[a.date] ||= []).push(a);
+  for (const a of sorted) (byDay[a.date] ||= []).push(a);
   let days = "";
   for (let i = 0; i < 7; i += 1) {
     const iso = J.addDays(from, i);
@@ -1069,8 +1075,8 @@ async function viewSettings() {
     <div class="card" style="margin-bottom:12px">
       <div style="display:flex;align-items:center;gap:11px;margin-bottom:12px">
         <span class="avatar">${esc(state.me.name.trim().charAt(0))}</span>
-        <div class="grow"><strong>${esc(state.me.name)}</strong>
-          <span class="meta small muted" style="display:block">${roleLabel(state.me.role)} • ${J.faNum(state.me.phone)}</span></div>
+        <div class="grow"><strong>${esc(state.me.name)} <span class="role-pill inline">${esc(roleLabel(state.me.role))}</span></strong>
+          <span class="meta small muted" style="display:block" dir="ltr">${J.faNum(state.me.phone)}</span></div>
       </div>
       <div class="stat-line"><span class="muted">شرکت</span><span>${esc(state.company?.name || "")}</span></div>
       <div class="stat-line"><span class="muted">سقف تنخواه</span><span>${J.faMoney(state.company?.petty_cash_limit || 0)} تومان</span></div>
@@ -1087,7 +1093,7 @@ async function viewSettings() {
     </div>
     <div class="divider"></div>
     <p class="muted small" style="text-align:center;line-height:2">
-      دفترکار — نسخهٔ ${J.faNum("1.01")}<br />
+      دفترکار — نسخهٔ ${J.faNum("1.02")}<br />
       اپ دفتر شرکت: جلسه، وظیفه، مخاطب و تنخواه
       ${state.smsSandbox ? `<br /><span style="opacity:.75">پیامک در حالت آزمایشی است (بدون کلید کاوه‌نگار).</span>` : ""}
     </div>`;
@@ -1149,13 +1155,13 @@ async function openAppointmentForm(appt = null) {
     title: appt ? "ویرایش جلسه" : "جلسهٔ جدید",
     body: `<form data-form="appointment" data-id="${appt?.id || ""}">
       <label class="field"><span>عنوان جلسه</span><input id="title" type="text" value="${esc(appt?.title || "")}" placeholder="مثلاً جلسهٔ فروش" required /></label>
-      ${isOwner ? `<label class="field"><span>دفتر</span><select id="office_id">${state.offices.map((o) => `<option value="${o.id}" ${appt && appt.office_id === o.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>` : ""}
       <label class="field"><span>روز</span>${dateField("appt-date", appt?.date || J.todayISO())}</label>
       <div class="row-2">
         <label class="field"><span>ساعت شروع (۲۴ ساعتی)</span>${timeField("start", appt?.start_time || "09:00")}</label>
         <label class="field"><span>ساعت پایان (۲۴ ساعتی)</span>${timeField("end", appt?.end_time || "10:00")}</label>
       </div>
       <label class="field"><span>مخاطب (اختیاری)</span><select id="contact">${contactOptions}</select></label>
+      <label class="field"><span>مکان جلسه (اختیاری)</span><input id="location" type="text" value="${esc(appt?.location || "")}" placeholder="نشانی جلسه، مثلاً ساختمان مرکزی، طبقهٔ ۳" /></label>
       ${state.me.role === "office_manager" ? `<label class="check-row"><input id="needs_approval" type="checkbox" ${appt ? (appt.needs_approval ? "checked" : "") : "checked"} /><span>این جلسه به تأیید مدیر شرکت نیاز دارد</span></label>` : ""}
       ${appt ? `<label class="field"><span>وضعیت</span><select id="status">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${status === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
       <label class="field"><span>توضیح (اختیاری)</span><textarea id="note" placeholder="یادداشت جلسه">${esc(appt?.note || "")}</textarea></label>
@@ -1175,6 +1181,7 @@ function openAppointmentDetail(id) {
       <div class="stat-line"><span class="muted">دفتر</span><span>${esc(a.office_name || "")}</span></div>
       <div class="stat-line"><span class="muted">روز</span><span>${J.formatJalali(a.date, { withWeekday: true })}</span></div>
       <div class="stat-line"><span class="muted">ساعت</span><span>${J.faNum(a.start_time)}${a.end_time ? ` تا ${J.faNum(a.end_time)}` : ""}</span></div>
+      ${a.location ? `<div class="stat-line"><span class="muted">مکان</span><span>${esc(a.location)}</span></div>` : ""}
       ${a.contact_name ? `<div class="stat-line"><span class="muted">مخاطب</span><span>${esc(a.contact_name)}</span></div>` : ""}
       ${a.note ? `<p class="muted small" style="margin-top:10px">${esc(a.note)}</p>` : ""}`,
     footer: `<div class="modal-actions">
@@ -1700,6 +1707,7 @@ const forms = {
       start_time: start,
       end_time: end,
       contact_id: val("contact") || null,
+      location: val("location"),
       note: val("note"),
     };
     if (el("needs_approval")) payload.needs_approval = el("needs_approval").checked;

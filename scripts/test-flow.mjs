@@ -128,9 +128,10 @@ try {
 
   res = await request("/api/appointments", {
     method: "POST",
-    body: { title: "جلسهٔ قرارداد", office_id: mainOffice, date: todayISO(), start_time: "10:00", end_time: "11:00", contact_id: contactId },
+    body: { title: "جلسهٔ قرارداد", office_id: mainOffice, date: todayISO(), start_time: "10:00", end_time: "11:00", contact_id: contactId, location: "ساختمان مرکزی، طبقهٔ ۳" },
   });
   ok(res.status === 200 && res.data.appointment.status === "confirmed", "ساخت جلسه بدون نیاز به تأیید", JSON.stringify(res.data));
+  ok(res.data.appointment.location === "ساختمان مرکزی، طبقهٔ ۳", "مکان جلسه ذخیره می‌شود", JSON.stringify(res.data));
   const apptId = res.data.appointment.id;
 
   const badTransition = await request(`/api/appointments/${apptId}`, { method: "PATCH", body: { status: "no_show" } });
@@ -141,9 +142,9 @@ try {
 
   res = await request("/api/appointments", {
     method: "POST",
-    body: { title: "جلسهٔ دوم", office_id: mainOffice, date: todayISO(), start_time: "12:00" },
+    body: { title: "جلسهٔ دوم", date: todayISO(), start_time: "12:00" },
   });
-  ok(res.status === 200, "ساخت نوبت دوم");
+  ok(res.status === 200, "ساخت نوبت دوم بدون انتخاب دفتر", JSON.stringify(res.data));
 
   res = await request("/api/tasks", {
     method: "POST",
