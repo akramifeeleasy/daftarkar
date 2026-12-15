@@ -34,7 +34,6 @@ const val = (id) => {
   const node = el(id);
   return node ? node.value.trim() : "";
 };
-const firstName = (name) => String(name || "").split(" ")[0];
 const nowClock = () => {
   const n = new Date();
   return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
@@ -680,7 +679,7 @@ function viewDesk(d) {
     <div class="hello desk-head">
       <div>
         <small>${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}</small>
-        <h1>سلام ${esc(firstName(state.me.name))}</h1>
+        <h1>سلام ${esc(state.me.name)}</h1>
         <p class="desk-role">${roleLabel("office_manager")} • ${esc(officeName)}</p>
       </div>
       <div class="hello-side">
@@ -764,7 +763,7 @@ async function viewOverview(d) {
     <div class="hello">
       <div>
         <small>${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}</small>
-        <h1>سلام ${esc(firstName(state.me.name))}</h1>
+        <h1>سلام ${esc(state.me.name)}</h1>
       </div>
       <div class="hello-side">
         <span class="role-pill">${roleLabel(role)}</span>

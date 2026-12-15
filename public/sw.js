@@ -1,4 +1,4 @@
-const CACHE = "daftarkar-v1.0.14";
+const CACHE = "daftarkar-v1.0.15";
 const SHELL = [
   "/",
   "/index.html",
