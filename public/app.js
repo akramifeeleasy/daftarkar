@@ -63,8 +63,9 @@ const clashCount = (list) => {
 const NOTEBOOK_MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3.5" width="11.5" height="17" rx="2.4"/><path d="M4.5 7.5H9M4.5 12H9M4.5 16.5H9"/><path d="M11.5 9.5h5M11.5 14h3.5"/></svg>';
 const roleLabel = (role) =>
   ({ owner: "مدیر شرکت", office_manager: "رئیس دفتر", team: "همکار دفتر" })[role] || role;
-/* Put the job-title tag right before the person's name in every panel. */
-const helloName = () => `<h1>سلام <span class="role-pill inline">${esc(roleLabel(state.me.role))}</span> ${esc(state.me.name)}</h1>`;
+/* Put the job-title tag above the name, next to the date line. */
+const helloMeta = (dateText) => `<div class="hello-meta"><small>${dateText}</small><span class="role-pill inline">${esc(roleLabel(state.me.role))}</span></div>`;
+const helloName = () => `<h1>سلام ${esc(state.me.name)}</h1>`;
 const sortByTime = (list) =>
   [...list].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.start_time || "").localeCompare(String(b.start_time || "")));
 
@@ -690,7 +691,7 @@ function viewDesk(d) {
   return `
     <div class="hello desk-head">
       <div>
-        <small>${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}</small>
+        ${helloMeta(`${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}`)}
         ${helloName()}
         <p class="desk-role">${esc(officeName)}</p>
       </div>
@@ -776,7 +777,7 @@ async function viewOverview(d) {
   return `
     <div class="hello">
       <div>
-        <small>${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}</small>
+        ${helloMeta(`${J.weekdayName(d.today)} • ${J.formatJalali(d.today)}`)}
         ${helloName()}
       </div>
       <div class="hello-side">
@@ -1093,7 +1094,7 @@ async function viewSettings() {
     </div>
     <div class="divider"></div>
     <p class="muted small" style="text-align:center;line-height:2">
-      دفترکار — نسخهٔ ${J.faNum("1.02")}<br />
+      دفترکار — نسخهٔ ${J.faNum("1.03")}<br />
       اپ دفتر شرکت: جلسه، وظیفه، مخاطب و تنخواه
       ${state.smsSandbox ? `<br /><span style="opacity:.75">پیامک در حالت آزمایشی است (بدون کلید کاوه‌نگار).</span>` : ""}
     </div>`;
