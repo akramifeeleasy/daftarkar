@@ -285,7 +285,7 @@ input[type="text"], input[type="tel"], input[type="email"], input[type="password
 }
 input:focus, select:focus, textarea:focus { border-color: rgba(255, 122, 41, 0.55); background: rgba(255, 255, 255, 0.07); }
 textarea { resize: vertical; min-height: 74px; }
-select { color-scheme: dark; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(0% + 16px) calc(50% + 1px), calc(0% + 11px) calc(50% + 1px); background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+select { color-scheme: dark; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23a99cb8' d='M0 0h10L5 6z'/%3E%3C/svg%3E"); background-position: left 14px center; background-size: 10px 6px; background-repeat: no-repeat; }
 input[type="file"] { font-size: 12px; color: var(--muted); }
 .pin-input { letter-spacing: 12px; text-align: center; font-size: 22px; font-weight: 700; direction: ltr; padding-inline-start: 18px; }
 .phone-input { direction: ltr; text-align: right; letter-spacing: 0.5px; }
