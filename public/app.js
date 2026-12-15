@@ -133,6 +133,90 @@ function toast(message, type = "ok") {
   }, 2800);
 }
 
+/* ---------------- system notifications (Web Push) ---------------- */
+const pushSupported = () =>
+  typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function pushKeyBytes(value) {
+  const base64 = (value + "=".repeat((4 - (value.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function pushStateInfo() {
+  if (!pushSupported()) return { supported: false, subscribed: false, permission: "unsupported" };
+  let subscribed = false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    subscribed = Boolean(await reg.pushManager.getSubscription());
+  } catch {
+    subscribed = false;
+  }
+  return { supported: true, subscribed, permission: Notification.permission };
+}
+
+async function enablePush() {
+  if (!pushSupported()) throw new Error("این مرورگر از اعلان سیستمی پشتیبانی نمی‌کند.");
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("اجازهٔ اعلان داده نشد. از تنظیمات مرورگر اجازه دهید.");
+  let sub;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await api("/api/push/key");
+    sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: pushKeyBytes(publicKey),
+      });
+    }
+  } catch {
+    throw new Error("روشن کردن اعلان در این مرورگر ممکن نشد. در آیفون اول برنامه را به صفحهٔ اصلی اضافه کنید.");
+  }
+  const data = sub.toJSON();
+  await api("/api/push/subscribe", {
+    method: "POST",
+    body: { subscription: { endpoint: data.endpoint, keys: { p256dh: data.keys?.p256dh, auth: data.keys?.auth } } },
+  });
+}
+
+async function disablePush() {
+  if (!pushSupported()) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    await api("/api/push/unsubscribe", { method: "POST", body: sub ? { endpoint: sub.endpoint } : {} });
+    if (sub) await sub.unsubscribe();
+  } catch {
+    /* ignore */
+  }
+}
+
+function pushCard(info) {
+  const head = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="color:var(--accent-2)">${icon("bell")}</span><strong>اعلان روی گوشی و ویندوز</strong></div>`;
+  if (!info.supported) {
+    return `<div class="card push-card">${head}<p class="muted small">این مرورگر اعلان سیستمی را پشتیبانی نمی‌کند. در آیفون، برنامه را به صفحهٔ اصلی اضافه کنید و از همان‌جا باز کنید.</p></div>`;
+  }
+  if (info.permission === "denied") {
+    return `<div class="card push-card">${head}<p class="muted small">اعلان در مرورگر مسدود شده است. از تنظیمات سایت در مرورگر، اجازهٔ اعلان را روشن کنید.</p></div>`;
+  }
+  if (info.subscribed) {
+    return `<div class="card push-card">${head}
+      <p class="muted small" style="margin-bottom:10px">اعلان‌ها روشن است. پیام‌های دفترکار روی این دستگاه نشان داده می‌شود، حتی وقتی برنامه باز نیست.</p>
+      <div class="row-2">
+        <button class="btn ghost sm" data-action="push-test">${icon("bell")}ارسال آزمایشی</button>
+        <button class="btn ghost sm" data-action="push-off">خاموش کردن</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="card push-card">${head}
+    <p class="muted small" style="margin-bottom:10px">با روشن کردن اعلان‌ها، پیام دفترکار روی گوشی و ویندوز نشان داده می‌شود؛ حتی وقتی برنامه بسته است. در آیفون اول برنامه را به صفحهٔ اصلی اضافه کنید.</p>
+    <button class="btn primary sm block" data-action="push-on">${icon("bell")}روشن کردن اعلان‌ها</button>
+  </div>`;
+}
+
 const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/>',
@@ -189,8 +273,8 @@ function initNav() {
   onExitBase = false;
   exitUntil = 0;
   clearTimeout(exitTimer);
-  history.replaceState({ dk: "base" }, "");
-  history.pushState({ dk: "guard" }, "");
+  history.replaceState({ dk: "base" }, "", location.pathname);
+  history.pushState({ dk: "guard" }, "", location.pathname);
 }
 
 /* After an exit warning the pointer sits on the base entry; put the guard back
@@ -508,6 +592,9 @@ async function afterLogin() {
   state.unread = me.unread;
   state.smsSandbox = me.sms_sandbox;
   state.route = "today";
+  const wanted = new URLSearchParams(location.search).get("open");
+  const routes = ["today", "calendar", "tasks", "contacts", "cash", "notifications", "offices", "team", "settings"];
+  if (wanted && routes.includes(wanted)) state.route = wanted;
   initNav();
   render();
 }
@@ -881,13 +968,22 @@ async function viewCash() {
 }
 
 async function viewNotifications() {
-  const d = await api("/api/notifications");
+  const [d, push] = await Promise.all([api("/api/notifications"), pushStateInfo()]);
   state.unread = d.unread;
+  const pushHint = push.supported && push.permission !== "denied" && !push.subscribed;
   return `
     <div class="page-head">
       <div><h1>اعلان‌ها</h1><p>${d.unread ? `${J.faNum(d.unread)} خوانده‌نشده` : "همه خوانده شده"}</p></div>
       ${d.unread ? `<button class="btn ghost sm" data-action="read-all">همه خوانده شد</button>` : ""}
     </div>
+    ${pushHint
+      ? `<div class="card push-hint">
+          <span style="color:var(--accent-2)">${icon("bell")}</span>
+          <div class="grow"><strong>اعلان روی دستگاه خاموش است</strong>
+            <span class="small muted" style="display:block">روشن کنید تا وقتی برنامه بسته است هم روی گوشی یا ویندوز اعلان را ببینید.</span></div>
+          <button class="btn primary sm" data-action="push-on">روشن کردن</button>
+        </div>`
+      : ""}
     ${d.notifications.length
       ? d.notifications.map(
           (n) => `<div class="notif ${n.read_at ? "" : "unread"}" data-action="notif-read" data-id="${n.id}">
@@ -960,6 +1056,7 @@ async function viewTeam() {
 
 async function viewSettings() {
   const isOwner = state.me.role === "owner";
+  const push = await pushStateInfo();
   return `
     <div class="page-head"><div><h1>تنظیمات</h1><p>پروفایل و شرکت</p></div></div>
     <div class="card" style="margin-bottom:12px">
@@ -971,6 +1068,7 @@ async function viewSettings() {
       <div class="stat-line"><span class="muted">شرکت</span><span>${esc(state.company?.name || "")}</span></div>
       <div class="stat-line"><span class="muted">سقف تنخواه</span><span>${J.faMoney(state.company?.petty_cash_limit || 0)} تومان</span></div>
     </div>
+    ${pushCard(push)}
     <div class="modal-actions">
       <button class="btn ghost" style="justify-content:flex-start" data-action="edit-profile">${icon("user")}ویرایش نام من</button>
       <button class="btn ghost" style="justify-content:flex-start" data-action="change-pin">${icon("shield")}تغییر رمز ۴ رقمی</button>
@@ -982,7 +1080,7 @@ async function viewSettings() {
     </div>
     <div class="divider"></div>
     <p class="muted small" style="text-align:center;line-height:2">
-      دفترکار — نسخهٔ ${J.faNum("1.0.0")}<br />
+      دفترکار — نسخهٔ ${J.faNum("1.0.3")}<br />
       اپ دفتر شرکت: جلسه، وظیفه، مخاطب و تنخواه
       ${state.smsSandbox ? `<br /><span style="opacity:.75">پیامک در حالت آزمایشی است (بدون کلید کاوه‌نگار).</span>` : ""}
     </div>`;
@@ -1516,6 +1614,20 @@ const actions = {
   "edit-profile": () => openProfileForm(),
   "change-pin": () => openChangePinForm(),
   "company-limit": () => openCompanyLimitForm(),
+  "push-on": async () => {
+    await enablePush();
+    toast("اعلان‌ها روشن شد");
+    render();
+  },
+  "push-off": async () => {
+    await disablePush();
+    toast("اعلان‌ها خاموش شد");
+    render();
+  },
+  "push-test": async () => {
+    await api("/api/push/test", { method: "POST" });
+    toast("اعلان آزمایشی فرستاده شد");
+  },
   logout: async () => {
     try {
       await api("/api/auth/logout", { method: "POST" });
@@ -1812,6 +1924,9 @@ document.addEventListener("keydown", (event) => {
 async function boot() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      if (event.data?.type === "open-route" && state.me) goRoute({ route: event.data.route || "notifications" });
+    });
   }
   try {
     await afterLogin();

@@ -1,4 +1,4 @@
-const CACHE = "daftarkar-v1.0.13";
+const CACHE = "daftarkar-v1.0.14";
 const SHELL = [
   "/",
   "/index.html",
@@ -7,6 +7,7 @@ const SHELL = [
   "/jalali.js",
   "/manifest.webmanifest",
   "/icon.svg",
+  "/icon-192.png",
   "/fonts/Vazirmatn-Regular.woff2",
   "/fonts/Vazirmatn-Medium.woff2",
   "/fonts/Vazirmatn-SemiBold.woff2",
@@ -21,6 +22,46 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
+  );
+});
+
+// System notifications (Web Push): the phone or desktop shows them even when the app is closed.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "دفترکار", body: event.data ? event.data.text() : "" };
+  }
+  const options = {
+    body: data.body || "",
+    dir: "rtl",
+    lang: "fa",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    data: { url: data.url || "/?open=notifications" },
+  };
+  if (data.tag) {
+    options.tag = data.tag;
+    options.renotify = true;
+  }
+  event.waitUntil(self.registration.showNotification(data.title || "دفترکار", options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/?open=notifications";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) {
+        if ("focus" in client) {
+          return client.focus().then(() => {
+            client.postMessage({ type: "open-route", route: "notifications" });
+          });
+        }
+      }
+      return self.clients.openWindow(target);
+    }),
   );
 });
 

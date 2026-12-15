@@ -8,7 +8,7 @@ function fakeD1() {
     const make = (params) => ({
       async run() {
         const info = raw.query(sql).run(...params);
-        return { success: true, meta: { last_row_id: Number(info.lastInsertRowid ?? 0) } };
+        return { success: true, meta: { last_row_id: Number(info.lastInsertRowid ?? 0), changes: Number(info.changes ?? 0) } };
       },
       async all() {
         return { success: true, results: raw.query(sql).all(...params) };

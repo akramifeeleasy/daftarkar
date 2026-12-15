@@ -3,6 +3,7 @@ import {
 } from "./auth.js";
 import { todayISO, addDays, currentJalaliMonthRange } from "../public/jalali.js";
 import { sendSms, smsConfigured } from "./sms.js";
+import { sendPushToUser, getVapidPublicKey } from "./push.js";
 
 const MAX_RECEIPT = 2_000_000; // base64 chars
 const COOKIE = "dk_session";
@@ -209,10 +210,18 @@ export function createApi(db) {
   // ---------- notifications ----------
   async function notify(companyId, userId, kind, title, body, refKey = null) {
     if (!userId) return;
-    await run(
+    const res = await run(
       `INSERT OR IGNORE INTO notifications (company_id,user_id,kind,title,body,ref_key,created_at) VALUES (?,?,?,?,?,?,?)`,
       companyId, userId, kind, title, body, refKey, now(),
     );
+    // A new notification goes to the user's phone/desktop, even when the app is closed.
+    if (Number(res?.changes) > 0) {
+      try {
+        await sendPushToUser(db, userId, { title, body: body || "", tag: refKey || undefined, kind });
+      } catch (error) {
+        console.error("push failed:", error?.message || error);
+      }
+    }
   }
 
   async function cashBalance(companyId) {
@@ -1040,6 +1049,51 @@ export function createApi(db) {
     if (!allowed) throw new ApiError("دسترسی به تصویر رسید ندارید.", 403);
     if (!expense.receipt_image) throw new ApiError("این هزینه رسید تصویری ندارد.", 404);
     return json({ image: expense.receipt_image });
+  });
+
+  // ---- push (system notifications on phone and Windows) ----
+  route("GET", /^\/api\/push\/key$/, async () => json({ publicKey: await getVapidPublicKey(db) }));
+
+  route("POST", /^\/api\/push\/subscribe$/, async ({ user, body }) => {
+    const sub = body.subscription || body;
+    const endpoint = String(sub.endpoint || "").trim();
+    const keys = sub.keys || {};
+    const p256dh = String(keys.p256dh || "").trim();
+    const auth = String(keys.auth || "").trim();
+    if (!/^https:\/\/\S+$/i.test(endpoint) || endpoint.length > 1024) {
+      throw new ApiError("نشانی اشتراک اعلان معتبر نیست.");
+    }
+    if (!/^[A-Za-z0-9_-]{20,200}$/.test(p256dh) || !/^[A-Za-z0-9_-]{8,200}$/.test(auth)) {
+      throw new ApiError("کلیدهای اشتراک اعلان معتبر نیستند.");
+    }
+    await run(
+      `INSERT INTO push_subscriptions (user_id, company_id, endpoint, p256dh, auth, created_at)
+       VALUES (?,?,?,?,?,?)
+       ON CONFLICT(endpoint) DO UPDATE SET
+         user_id = excluded.user_id, company_id = excluded.company_id,
+         p256dh = excluded.p256dh, auth = excluded.auth`,
+      user.id, user.company_id, endpoint, p256dh, auth, now(),
+    );
+    return json({ ok: true });
+  });
+
+  route("POST", /^\/api\/push\/unsubscribe$/, async ({ user, body }) => {
+    const endpoint = String(body.endpoint || "").trim();
+    if (endpoint) await run("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?", user.id, endpoint);
+    else await run("DELETE FROM push_subscriptions WHERE user_id = ?", user.id);
+    return json({ ok: true });
+  });
+
+  route("POST", /^\/api\/push\/test$/, async ({ user }) => {
+    const subs = await all("SELECT id FROM push_subscriptions WHERE user_id = ?", user.id);
+    if (!subs.length) throw new ApiError("اعلان روی این دستگاه روشن نیست. اول اعلان‌ها را روشن کنید.");
+    await sendPushToUser(db, user.id, {
+      kind: "test",
+      title: "اعلان آزمایشی دفترکار",
+      body: "اگر این پیام را می‌بینید، اعلان‌ها درست کار می‌کنند.",
+      tag: "test",
+    });
+    return json({ ok: true, devices: subs.length });
   });
 
   // ---- notifications ----

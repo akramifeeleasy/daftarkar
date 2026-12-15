@@ -124,6 +124,16 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_ref ON notifications(user_id, ref_key) WHERE ref_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, read_at);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  company_id INTEGER NOT NULL,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 CREATE INDEX IF NOT EXISTS idx_appt_date ON appointments(company_id, date);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(company_id, due_date);
 CREATE INDEX IF NOT EXISTS idx_contacts_office ON contacts(company_id, office_id);

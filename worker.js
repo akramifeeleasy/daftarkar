@@ -1,6 +1,7 @@
 import { createApi } from "./src/api.js";
 import { openD1 } from "./src/db-d1.js";
 import { configureSms } from "./src/sms.js";
+import { configurePush } from "./src/push.js";
 
 /**
  * Cloudflare Worker entry: /api/* runs the same code as the local Bun server,
@@ -12,6 +13,7 @@ export default {
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
     configureSms(env);
+    configurePush(env);
     if (!env.DB) {
       return new Response(JSON.stringify({ error: "اتصال دیتابیس تنظیم نشده است." }), {
         status: 500,

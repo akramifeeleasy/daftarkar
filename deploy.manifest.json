@@ -6,6 +6,7 @@
     { "name": "src/api.js", "type": "esm", "path": "src/api.js" },
     { "name": "src/auth.js", "type": "esm", "path": "src/auth.js" },
     { "name": "src/sms.js", "type": "esm", "path": "src/sms.js" },
+    { "name": "src/push.js", "type": "esm", "path": "src/push.js" },
     { "name": "src/db-d1.js", "type": "esm", "path": "src/db-d1.js" },
     { "name": "src/migrate.js", "type": "esm", "path": "src/migrate.js" },
     { "name": "src/seed.js", "type": "esm", "path": "src/seed.js" },
