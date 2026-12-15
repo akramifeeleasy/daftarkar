@@ -55,4 +55,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`دفترکار running at http://${HOST}:${server.port}`);
+console.log(`دفتر کار من running at http://${HOST}:${server.port}`);

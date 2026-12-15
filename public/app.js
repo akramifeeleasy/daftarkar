@@ -208,7 +208,7 @@ function pushCard(info) {
   }
   if (info.subscribed) {
     return `<div class="card push-card">${head}
-      <p class="muted small" style="margin-bottom:10px">اعلان‌ها روشن است. پیام‌های دفترکار روی این دستگاه نشان داده می‌شود، حتی وقتی برنامه باز نیست.</p>
+      <p class="muted small" style="margin-bottom:10px">اعلان‌ها روشن است. پیام‌های دفتر کار من روی این دستگاه نشان داده می‌شود، حتی وقتی برنامه باز نیست.</p>
       <div class="row-2">
         <button class="btn ghost sm" data-action="push-test">${icon("bell")}ارسال آزمایشی</button>
         <button class="btn ghost sm" data-action="push-off">خاموش کردن</button>
@@ -216,7 +216,7 @@ function pushCard(info) {
     </div>`;
   }
   return `<div class="card push-card">${head}
-    <p class="muted small" style="margin-bottom:10px">با روشن کردن اعلان‌ها، پیام دفترکار روی گوشی و ویندوز نشان داده می‌شود؛ حتی وقتی برنامه بسته است. در آیفون اول برنامه را به صفحهٔ اصلی اضافه کنید.</p>
+    <p class="muted small" style="margin-bottom:10px">با روشن کردن اعلان‌ها، پیام دفتر کار من روی گوشی و ویندوز نشان داده می‌شود؛ حتی وقتی برنامه بسته است. در آیفون اول برنامه را به صفحهٔ اصلی اضافه کنید.</p>
     <button class="btn primary sm block" data-action="push-on">${icon("bell")}روشن کردن اعلان‌ها</button>
   </div>`;
 }
@@ -518,7 +518,7 @@ function layout(content) {
     <header class="topbar">
       <div class="brand">
         <span class="mark">${NOTEBOOK_MARK}</span>
-        <div class="brand-text"><strong>دفترکار</strong><small>${esc(state.company?.name || "")}</small></div>
+        <div class="brand-text"><strong>دفتر کار من</strong><small>${esc(state.company?.name || "")}</small></div>
       </div>
       <div class="top-actions">
         <button class="icon-btn" data-action="go" data-route="notifications" aria-label="اعلان‌ها">
@@ -577,7 +577,7 @@ function renderAuth() {
   $root.innerHTML = `<div class="auth-wrap">
     <div class="auth-hero">
       <div class="auth-logo">${NOTEBOOK_MARK}</div>
-      <h1>دفترکار</h1>
+      <h1>دفتر کار من</h1>
       <p>میز کار رئیس دفتر — جلسه‌های مدیرعامل، پیگیری‌ها و کارهای تیم، یک‌جا</p>
     </div>
     <div class="card auth-card">
@@ -1094,7 +1094,7 @@ async function viewSettings() {
     </div>
     <div class="divider"></div>
     <p class="muted small" style="text-align:center;line-height:2">
-      دفترکار — نسخهٔ ${J.faNum("1.03")}<br />
+      دفتر کار من — نسخهٔ ${J.faNum("1.03")}<br />
       اپ دفتر شرکت: جلسه، وظیفه، مخاطب و تنخواه
       ${state.smsSandbox ? `<br /><span style="opacity:.75">پیامک در حالت آزمایشی است (بدون کلید کاوه‌نگار).</span>` : ""}
     </div>`;
@@ -1129,7 +1129,7 @@ function openMenu() {
   const role = state.me.role;
   const moved = FEATURE_ORDER.filter((k) => canFeature(k) && !onDashboard(k));
   openModal({
-    title: "منوی دفترکار",
+    title: "منوی دفتر کار من",
     body: `<div class="modal-actions">
       ${moved.map((k) => `<button class="menu-item" data-action="go" data-route="${FEATURE_ROUTES[k]}">${icon(FEATURE_ICONS[k])}${FEATURE_LABELS[k]}</button>`).join("")}
       ${role === "owner" ? `<button class="menu-item" data-action="go" data-route="offices">${icon("building")}دفاتر و تیم</button>` : ""}

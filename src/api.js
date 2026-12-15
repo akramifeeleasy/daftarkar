@@ -333,7 +333,7 @@ export function createApi(db) {
           now(), targetId, refKey,
         );
         if (Number(claim.changes) > 0) {
-          sendSms({ phone: t.assignee_phone, message: `دفترکار: وظیفه «${t.title}» مهلت ${when} دارد.` }).catch(() => {});
+          sendSms({ phone: t.assignee_phone, message: `دفتر کار من: وظیفه «${t.title}» مهلت ${when} دارد.` }).catch(() => {});
         }
       }
     }
@@ -431,7 +431,7 @@ export function createApi(db) {
     const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     await run("UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0", user.id);
     await run("INSERT INTO password_resets (user_id, code, expires_at, used, created_at) VALUES (?,?,?,0,?)", user.id, code, expires, now());
-    const sent = await sendSms({ phone, message: `دفترکار: کد بازیابی شما ${code} است.` });
+    const sent = await sendSms({ phone, message: `دفتر کار من: کد بازیابی شما ${code} است.` });
     return json({ ok: true, sandbox: !smsConfigured(), code: smsConfigured() ? undefined : code });
   }, false);
 
@@ -1164,7 +1164,7 @@ export function createApi(db) {
     if (!subs.length) throw new ApiError("اعلان روی این دستگاه روشن نیست. اول اعلان‌ها را روشن کنید.");
     await sendPushToUser(db, user.id, {
       kind: "test",
-      title: "اعلان آزمایشی دفترکار",
+      title: "اعلان آزمایشی دفتر کار من",
       body: "اگر این پیام را می‌بینید، اعلان‌ها درست کار می‌کنند.",
       tag: "test",
     });

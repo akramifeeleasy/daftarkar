@@ -31,7 +31,7 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: "دفترکار", body: event.data ? event.data.text() : "" };
+    data = { title: "دفتر کار من", body: event.data ? event.data.text() : "" };
   }
   const options = {
     body: data.body || "",
@@ -45,7 +45,7 @@ self.addEventListener("push", (event) => {
     options.tag = data.tag;
     options.renotify = true;
   }
-  event.waitUntil(self.registration.showNotification(data.title || "دفترکار", options));
+  event.waitUntil(self.registration.showNotification(data.title || "دفتر کار من", options));
 });
 
 self.addEventListener("notificationclick", (event) => {

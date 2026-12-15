@@ -3,7 +3,7 @@
   "version": "1.03",
   "private": true,
   "type": "module",
-  "description": "دفترکار — مدیریت دفاتر، جلسات، وظایف، مخاطبین و تنخواه شرکت",
+  "description": "دفتر کار من — مدیریت دفاتر، جلسات، وظایف، مخاطبین و تنخواه شرکت",
   "scripts": {
     "start": "bun server.js",
     "dev": "bun --watch server.js",

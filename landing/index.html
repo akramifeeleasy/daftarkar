@@ -3,120 +3,122 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#17101f" />
-  <meta name="description" content="دفترکار — دفتر کار دیجیتال شما؛ جلسات، وظایف، مخاطبین، تنخواه، دفاتر و تیم در یک اپ ساده و سریع." />
-  <title>دفترکار | دفتر کار دیجیتال شما</title>
+  <meta name="theme-color" content="#0b0813" />
+  <meta name="description" content="دفتر کار من — دفتر کار دیجیتال شما. جلسات، وظایف، مخاطبین، تنخواه و تیم در یک اپ فارسی، سریع و قابل نصب." />
+  <title>دفتر کار من | دفتر کار دیجیتال شما</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/landing.css" />
 </head>
 <body>
-  <div class="glow glow-1"></div>
-  <div class="glow glow-2"></div>
+  <div class="bg">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <canvas id="particles"></canvas>
+  </div>
 
-  <header class="nav">
+  <header class="nav" id="nav">
     <a class="brand" href="#top">
-      <img src="/icon.svg" alt="" width="34" height="34" />
-      <span>دفترکار</span>
+      <span class="brand-mark"><img src="/icon.svg" alt="" width="22" height="22" /></span>
+      <span>دفتر کار من</span>
     </a>
     <nav class="nav-links">
       <a href="#features">امکانات</a>
       <a href="#roles">نقش‌ها</a>
-      <a href="#why">چرا دفترکار؟</a>
+      <a href="#why">چرا دفتر کار من؟</a>
     </nav>
-    <a class="btn btn-sm" href="https://site-yamj9u-preview.freebuff.site">ورود به اپ</a>
+    <a class="btn btn-sm btn-glow" href="https://site-yamj9u-preview.freebuff.site">شروع کنید</a>
   </header>
 
   <main id="top">
+    <!-- HERO -->
     <section class="hero">
-      <div class="pill">دفتر کار دیجیتال تیم شما</div>
-      <h1>همهٔ کارهای دفتر،<br /><span class="grad">یک‌جا و مرتب</span></h1>
-      <p class="lead">
+      <div class="pill reveal"><span class="pill-dot"></span>دفتر کار دیجیتال تیم شما</div>
+      <h1 class="reveal">
+        همهٔ کارهای دفتر،<br />
+        <span class="grad">یک‌جا و مرتب</span>
+      </h1>
+      <p class="lead reveal">
         جلسات، وظایف، مخاطبین، تنخواه و دفاتر شرکت را در یک اپ فارسی و سریع مدیریت کنید.
         روی موبایل و کامپیوتر کار می‌کند و حتی بدون اینترنت باز می‌شود.
       </p>
-      <div class="cta">
-        <a class="btn" href="https://site-yamj9u-preview.freebuff.site">شروع کنید</a>
+      <div class="cta reveal">
+        <a class="btn btn-glow" href="https://site-yamj9u-preview.freebuff.site">شروع رایگان</a>
         <a class="btn ghost" href="#features">دیدن امکانات</a>
       </div>
-      <div class="stats">
-        <div class="stat"><b>۶</b><span>بخش کاربردی</span></div>
-        <div class="stat"><b>۳</b><span>نقش کاربری</span></div>
+      <div class="stats reveal">
+        <div class="stat"><b data-count="6">0</b><span>بخش کاربردی</span></div>
+        <div class="stat"><b data-count="3">0</b><span>نقش کاربری</span></div>
         <div class="stat"><b>۲۴/۷</b><span>در دسترس</span></div>
       </div>
     </section>
 
-    <section class="mockup" aria-hidden="true">
-      <div class="phone">
-        <div class="phone-top">
-          <span class="dot"></span>
-          <span class="hello">سلام <i class="tag">رئیس دفتر</i> سارا محمدی</span>
+    <!-- PHONE MOCKUP -->
+    <section class="mockup-section">
+      <div class="phone-wrap reveal">
+        <div class="phone">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <div class="app-top">
+              <span class="dot-live"></span>
+              <span class="hello">سلام، <b>سارا محمدی</b></span>
+              <span class="tag">رئیس دفتر</span>
+            </div>
+            <div class="app-card orange">
+              <small>جلسهٔ بعدی</small>
+              <b>جلسهٔ هفتگی دفتر</b>
+              <span>امروز • ۱۰:۳۰ • اتاق جلسات</span>
+            </div>
+            <div class="app-grid">
+              <div class="app-card"><small>وظایف امروز</small><b class="count" data-target="4">0</b></div>
+              <div class="app-card"><small>در انتظار</small><b class="count" data-target="2">0</b></div>
+              <div class="app-card"><small>مخاطبین</small><b class="count" data-target="38">0</b></div>
+              <div class="app-card"><small>تنخواه</small><b>۲٫۴M</b></div>
+            </div>
+            <div class="app-bar">
+              <span class="bar-label">پیشرفت وظایف</span>
+              <div class="bar-track"><div class="bar-fill" id="barFill"></div></div>
+            </div>
+          </div>
         </div>
-        <div class="mini-card orange">
-          <small>جلسهٔ بعدی</small>
-          <b>جلسهٔ هفتگی دفتر</b>
-          <span>امروز • ۱۰:۳۰ • اتاق جلسات</span>
-        </div>
-        <div class="mini-grid">
-          <div class="mini-card"><small>وظایف امروز</small><b>۴</b></div>
-          <div class="mini-card"><small>در انتظار</small><b>۲</b></div>
-          <div class="mini-card"><small>مخاطبین</small><b>۳۸</b></div>
-          <div class="mini-card"><small>تنخواه</small><b>۲٫۴M</b></div>
-        </div>
+        <div class="phone-shadow"></div>
       </div>
     </section>
 
+    <!-- FEATURES -->
     <section id="features" class="section">
-      <h2>هر چیزی که یک دفتر لازم دارد</h2>
-      <p class="sub">ابزارهای ساده و کنار هم، بدون شلوغی و بدون کاغذبازی.</p>
+      <div class="section-head reveal">
+        <h2>هر چیزی که یک دفتر لازم دارد</h2>
+        <p class="sub">ابزارهای ساده و کنار هم، بدون شلوغی و بدون کاغذبازی.</p>
+      </div>
       <div class="grid">
-        <article class="card">
-          <div class="ico">📅</div>
-          <h3>جلسات</h3>
-          <p>جلسه بسازید، ساعت و مکان را ثبت کنید و یادآوری بگیرید. تقویم شمسی کنار کارتان است.</p>
-        </article>
-        <article class="card">
-          <div class="ico">✅</div>
-          <h3>وظایف</h3>
-          <p>کارها را به اعضای تیم بسپارید، مهلت بگذارید و پیشرفتشان را ببینید.</p>
-        </article>
-        <article class="card">
-          <div class="ico">👥</div>
-          <h3>مخاطبین</h3>
-          <p>دفترچهٔ تلفن شرکت با جزئیات کامل، همیشه همراه شما و قابل جستجو.</p>
-        </article>
-        <article class="card">
-          <div class="ico">💳</div>
-          <h3>تنخواه</h3>
-          <p>هزینه‌های جزئی هر دفتر را ثبت کنید و ماندهٔ تنخواه را همان لحظه ببینید.</p>
-        </article>
-        <article class="card">
-          <div class="ico">🏢</div>
-          <h3>دفاتر</h3>
-          <p>مدیریت چند دفتر و تفکیک اطلاعات هر کدام زیر نظر مدیر شرکت.</p>
-        </article>
-        <article class="card">
-          <div class="ico">🔔</div>
-          <h3>اعلان‌ها</h3>
-          <p>با نوتیفیکیشن مرورگر، خبرها و تغییرها را از دست نمی‌دهید.</p>
-        </article>
+        <article class="card reveal"><div class="ico">📅</div><h3>جلسات</h3><p>جلسه بسازید، ساعت و مکان را ثبت کنید و یادآوری بگیرید. تقویم شمسی کنار کارتان است.</p></article>
+        <article class="card reveal"><div class="ico">✅</div><h3>وظایف</h3><p>کارها را به اعضای تیم بسپارید، مهلت بگذارید و پیشرفتشان را ببینید.</p></article>
+        <article class="card reveal"><div class="ico">👥</div><h3>مخاطبین</h3><p>دفترچهٔ تلفن شرکت با جزئیات کامل، همیشه همراه شما و قابل جستجو.</p></article>
+        <article class="card reveal"><div class="ico">💳</div><h3>تنخواه</h3><p>هزینه‌های جزئی هر دفتر را ثبت کنید و ماندهٔ تنخواه را همان لحظه ببینید.</p></article>
+        <article class="card reveal"><div class="ico">🏢</div><h3>دفاتر</h3><p>مدیریت چند دفتر و تفکیک اطلاعات هر کدام زیر نظر مدیر شرکت.</p></article>
+        <article class="card reveal"><div class="ico">🔔</div><h3>اعلان‌ها</h3><p>با نوتیفیکیشن مرورگر، خبرها و تغییرها را از دست نمی‌دهید.</p></article>
       </div>
     </section>
 
+    <!-- ROLES -->
     <section id="roles" class="section">
-      <h2>برای هر نقش، دسترسی درست</h2>
-      <p class="sub">هر کس فقط همان چیزی را می‌بیند که باید ببیند.</p>
+      <div class="section-head reveal">
+        <h2>برای هر نقش، دسترسی درست</h2>
+        <p class="sub">هر کس فقط همان چیزی را می‌بیند که باید ببیند.</p>
+      </div>
       <div class="roles">
-        <article class="role-card">
+        <article class="role-card reveal">
           <span class="role-pill">مدیر شرکت</span>
           <h3>نگاه کامل به همهٔ دفاتر</h3>
           <p>کاربران، دفاتر و گزارش‌ها را مدیریت کنید و همه‌چیز را زیر نظر داشته باشید.</p>
         </article>
-        <article class="role-card featured">
+        <article class="role-card featured reveal">
           <span class="role-pill">رئیس دفتر</span>
           <h3>فرماندهٔ روزمرهٔ دفتر</h3>
           <p>جلسات، وظایف، مخاطبین، تنخواه و اعضای تیم دفتر خود را بچرخانید.</p>
         </article>
-        <article class="role-card">
+        <article class="role-card reveal">
           <span class="role-pill">همکار دفتر</span>
           <h3>کارِ خودش، بدون حواس‌پرتی</h3>
           <p>وظایف و جلسات مرتبط را ببیند، انجام دهد و گزارش بدهد.</p>
@@ -124,8 +126,9 @@
       </div>
     </section>
 
-    <section id="why" class="section why">
-      <div class="why-box">
+    <!-- WHY -->
+    <section id="why" class="section">
+      <div class="why-box reveal">
         <h2>سریع، فارسی، روی موبایل</h2>
         <ul>
           <li>رابط راست‌چین با فونت وزیرمتن و اعداد فارسی</li>
@@ -137,19 +140,24 @@
       </div>
     </section>
 
-    <section class="section final-cta">
-      <h2>دفتر کارتان را امروز مرتب کنید</h2>
-      <p class="sub">چند دقیقه وقت بگذارید، از شر کاغذها و پیام‌های گم‌شده راحت شوید.</p>
-      <a class="btn" href="https://site-yamj9u-preview.freebuff.site">ورود به دفترکار</a>
+    <!-- CTA -->
+    <section id="cta" class="section final-cta">
+      <div class="cta-box reveal">
+        <h2>دفتر کارتان را امروز مرتب کنید</h2>
+        <p class="sub">چند دقیقه وقت بگذارید، از شر کاغذها و پیام‌های گم‌شده راحت شوید.</p>
+        <a class="btn btn-glow btn-lg" href="https://site-yamj9u-preview.freebuff.site">ورود به دفتر کار من</a>
+      </div>
     </section>
   </main>
 
   <footer>
     <div class="brand small">
-      <img src="/icon.svg" alt="" width="24" height="24" />
-      <span>دفترکار</span>
+      <span class="brand-mark"><img src="/icon.svg" alt="" width="18" height="18" /></span>
+      <span>دفتر کار من</span>
     </div>
     <p>© ۱۴۰۵ — دفتر کار دیجیتال</p>
   </footer>
+
+  <script src="/landing.js"></script>
 </body>
 </html>
