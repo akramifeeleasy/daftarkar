@@ -37,7 +37,7 @@ export function wrap(d1) {
         },
         async run(...params) {
           const res = await d1.prepare(sql).bind(...params).run();
-          return { lastInsertRowid: Number(res.meta?.last_row_id ?? 0) };
+          return { lastInsertRowid: Number(res.meta?.last_row_id ?? 0), changes: Number(res.meta?.changes ?? 0) };
         },
       };
     },

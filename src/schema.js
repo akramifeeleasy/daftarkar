@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS users (
   permissions TEXT,
   dashboard_hidden TEXT NOT NULL DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1,
+  login_attempts INTEGER NOT NULL DEFAULT 0,
+  login_locked_until TEXT,
   created_by_user_id INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -41,6 +43,7 @@ CREATE TABLE IF NOT EXISTS password_resets (
   code TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   used INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS appointments (
@@ -116,6 +119,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   body TEXT,
   ref_key TEXT,
   read_at TEXT,
+  sms_sent_at TEXT,
   created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_ref ON notifications(user_id, ref_key) WHERE ref_key IS NOT NULL;

@@ -71,6 +71,12 @@ export async function verifyPin(pin, stored) {
   }
 }
 
+/** SHA-256 hex digest, used to store session tokens without their plaintext. */
+export async function hashToken(token) {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(String(token)));
+  return toHex(digest);
+}
+
 export function randomToken(bytes = 32) {
   return toHex(crypto.getRandomValues(new Uint8Array(bytes)));
 }

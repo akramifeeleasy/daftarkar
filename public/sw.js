@@ -1,4 +1,4 @@
-const CACHE = "daftarkar-v1.0.11";
+const CACHE = "daftarkar-v1.0.12";
 const SHELL = [
   "/",
   "/index.html",
@@ -7,6 +7,10 @@ const SHELL = [
   "/jalali.js",
   "/manifest.webmanifest",
   "/icon.svg",
+  "/fonts/Vazirmatn-Regular.woff2",
+  "/fonts/Vazirmatn-Medium.woff2",
+  "/fonts/Vazirmatn-SemiBold.woff2",
+  "/fonts/Vazirmatn-Bold.woff2",
 ];
 
 self.addEventListener("install", (event) => {

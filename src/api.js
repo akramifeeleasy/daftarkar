@@ -1,5 +1,5 @@
 import {
-  hashPin, verifyPin, normalizePhone, isPin, randomToken, randomCode, toLatinDigits,
+  hashPin, verifyPin, normalizePhone, isPin, randomToken, randomCode, toLatinDigits, hashToken,
 } from "./auth.js";
 import { todayISO, addDays, currentJalaliMonthRange } from "../public/jalali.js";
 import { sendSms, smsConfigured } from "./sms.js";
@@ -7,6 +7,10 @@ import { sendSms, smsConfigured } from "./sms.js";
 const MAX_RECEIPT = 2_000_000; // base64 chars
 const COOKIE = "dk_session";
 const SESSION_DAYS = 30;
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCK_MINUTES = 15;
+const RESET_RESEND_SECONDS = 60;
+const MAX_RESET_ATTEMPTS = 5;
 
 class ApiError extends Error {
   constructor(message, status = 400) {
@@ -32,8 +36,13 @@ function parseCookies(req) {
   return out;
 }
 
-function sessionCookie(token, maxAge) {
-  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+function isHttps(req, url) {
+  if (url?.protocol === "https:") return true;
+  return String(req?.headers?.get("x-forwarded-proto") || "").split(",")[0].trim() === "https";
+}
+
+function sessionCookie(token, maxAge, secure = false) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
 }
 
 async function readJson(req) {
@@ -134,7 +143,7 @@ export function createApi(db) {
   async function createSession(userId) {
     const token = randomToken();
     const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
-    await run("INSERT INTO sessions (user_id, token, expires_at, created_at) VALUES (?,?,?,?)", userId, token, expires, now());
+    await run("INSERT INTO sessions (user_id, token, expires_at, created_at) VALUES (?,?,?,?)", userId, await hashToken(token), expires, now());
     return token;
   }
 
@@ -143,7 +152,7 @@ export function createApi(db) {
     if (!token) return null;
     const row = await one(
       `SELECT s.id AS session_id, s.expires_at, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`,
-      token,
+      await hashToken(token),
     );
     if (!row) return null;
     if (row.expires_at < now()) {
@@ -269,9 +278,17 @@ export function createApi(db) {
       const targetId = t.assignee_user_id || t.created_by_user_id;
       if (!targetId) continue;
       const when = t.due_date === today ? "امروز" : "فردا";
-      await notify(user.company_id, targetId, "task_due", `وظیفهٔ ${when} — ${t.title}`, "مهلت این وظیفه نزدیک است.", `task:${t.id}:${t.due_date}`);
+      const refKey = `task:${t.id}:${t.due_date}`;
+      await notify(user.company_id, targetId, "task_due", `وظیفهٔ ${when} — ${t.title}`, "مهلت این وظیفه نزدیک است.", refKey);
       if (t.assignee_phone) {
-        sendSms({ phone: t.assignee_phone, message: `دفترکار: وظیفه «${t.title}» مهلت ${when} دارد.` }).catch(() => {});
+        // Claim the SMS once per user and reminder, so reloading the dashboard never sends it again.
+        const claim = await run(
+          "UPDATE notifications SET sms_sent_at = ? WHERE user_id = ? AND ref_key = ? AND sms_sent_at IS NULL",
+          now(), targetId, refKey,
+        );
+        if (Number(claim.changes) > 0) {
+          sendSms({ phone: t.assignee_phone, message: `دفترکار: وظیفه «${t.title}» مهلت ${when} دارد.` }).catch(() => {});
+        }
       }
     }
 
@@ -284,7 +301,7 @@ export function createApi(db) {
   const route = (method, pattern, handler, auth = true) => routes.push({ method, pattern, handler, auth });
 
   // ---- auth ----
-  route("POST", /^\/api\/auth\/companies$/, async ({ body }) => {
+  route("POST", /^\/api\/auth\/companies$/, async ({ req, url, body }) => {
     const companyName = requireText(body.company_name, "نام شرکت", 120);
     const ownerName = requireText(body.owner_name, "نام مدیر", 80);
     const phone = normalizePhone(body.phone);
@@ -308,25 +325,43 @@ export function createApi(db) {
     const token = await createSession(result.userId);
     const user = await one("SELECT * FROM users WHERE id = ?", result.userId);
     return json({ user: publicUser(user), company: await one("SELECT * FROM companies WHERE id = ?", result.companyId) },
-      200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+      200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, isHttps(req, url)) });
   }, false);
 
-  route("POST", /^\/api\/auth\/login$/, async ({ body }) => {
+  route("POST", /^\/api\/auth\/login$/, async ({ req, url, body }) => {
     const phone = normalizePhone(body.phone);
     const pin = toLatinDigits(body.pin).trim();
     if (!phone || !isPin(pin)) throw new ApiError("شمارهٔ موبایل یا رمز را درست وارد کنید.");
     const user = await one("SELECT * FROM users WHERE phone = ?", phone);
-    if (!user || !await verifyPin(pin, user.pin_hash)) throw new ApiError("شماره یا رمز اشتباه است.", 401);
+    if (user?.login_locked_until && user.login_locked_until > now()) {
+      const mins = Math.max(1, Math.ceil((new Date(user.login_locked_until).getTime() - Date.now()) / 60000));
+      throw new ApiError(`تلاش‌های ناموفق زیاد بود. ${mins} دقیقهٔ دیگر دوباره تلاش کنید.`, 429);
+    }
+    if (!user || !await verifyPin(pin, user.pin_hash)) {
+      if (user) {
+        const attempts = Number(user.login_attempts || 0) + 1;
+        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+          await run(
+            "UPDATE users SET login_attempts = 0, login_locked_until = ?, updated_at = ? WHERE id = ?",
+            new Date(Date.now() + LOGIN_LOCK_MINUTES * 60000).toISOString(), now(), user.id,
+          );
+        } else {
+          await run("UPDATE users SET login_attempts = ?, updated_at = ? WHERE id = ?", attempts, now(), user.id);
+        }
+      }
+      throw new ApiError("شماره یا رمز اشتباه است.", 401);
+    }
     if (!user.active) throw new ApiError("حساب شما غیرفعال شده است. با رئیس دفتر تماس بگیرید.", 403);
+    await run("UPDATE users SET login_attempts = 0, login_locked_until = NULL, updated_at = ? WHERE id = ?", now(), user.id);
     const token = await createSession(user.id);
-    return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+    return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, isHttps(req, url)) });
   }, false);
 
-  route("POST", /^\/api\/auth\/logout$/, async ({ req, user }) => {
+  route("POST", /^\/api\/auth\/logout$/, async ({ req, url, user }) => {
     const token = parseCookies(req)[COOKIE];
-    if (token) await run("DELETE FROM sessions WHERE token = ?", token);
+    if (token) await run("DELETE FROM sessions WHERE token = ?", await hashToken(token));
     if (user) await run("DELETE FROM sessions WHERE id = ?", user.session_id);
-    return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` });
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0, isHttps(req, url)) });
   }, false);
 
   route("POST", /^\/api\/auth\/forgot$/, async ({ body }) => {
@@ -335,30 +370,51 @@ export function createApi(db) {
     const user = await one("SELECT * FROM users WHERE phone = ?", phone);
     if (!user) throw new ApiError("کاربری با این شماره پیدا نشد.", 404);
     if (!user.active) throw new ApiError("حساب شما غیرفعال است.", 403);
+    const last = await one(
+      "SELECT created_at FROM password_resets WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+      user.id,
+    );
+    if (last) {
+      const elapsed = Date.now() - new Date(last.created_at).getTime();
+      if (elapsed < RESET_RESEND_SECONDS * 1000) {
+        const wait = Math.ceil((RESET_RESEND_SECONDS * 1000 - elapsed) / 1000);
+        throw new ApiError(`کد قبلی به‌تازگی فرستاده شد. ${wait} ثانیهٔ دیگر دوباره تلاش کنید.`, 429);
+      }
+    }
     const code = randomCode();
     const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await run("UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0", user.id);
     await run("INSERT INTO password_resets (user_id, code, expires_at, used, created_at) VALUES (?,?,?,0,?)", user.id, code, expires, now());
     const sent = await sendSms({ phone, message: `دفترکار: کد بازیابی شما ${code} است.` });
     return json({ ok: true, sandbox: !smsConfigured(), code: smsConfigured() ? undefined : code });
   }, false);
 
-  route("POST", /^\/api\/auth\/reset$/, async ({ body }) => {
+  route("POST", /^\/api\/auth\/reset$/, async ({ req, url, body }) => {
     const phone = normalizePhone(body.phone);
     const code = toLatinDigits(body.code).trim();
     if (!phone || !/^\d{4}$/.test(code)) throw new ApiError("شماره یا کد بازیابی معتبر نیست.");
+    if (!isPin(body.new_pin)) throw new ApiError("رمز جدید باید ۴ رقم باشد.");
     const user = await one("SELECT * FROM users WHERE phone = ?", phone);
     if (!user) throw new ApiError("کاربری با این شماره پیدا نشد.", 404);
     const reset = await one(
-      "SELECT * FROM password_resets WHERE user_id = ? AND code = ? AND used = 0 ORDER BY id DESC LIMIT 1",
-      user.id, code,
+      "SELECT * FROM password_resets WHERE user_id = ? AND used = 0 ORDER BY id DESC LIMIT 1",
+      user.id,
     );
     if (!reset || reset.expires_at < now()) throw new ApiError("کد بازیابی معتبر نیست یا منقضی شده است.");
-    if (!isPin(body.new_pin)) throw new ApiError("رمز جدید باید ۴ رقم باشد.");
+    if (reset.code !== code) {
+      const attempts = Number(reset.attempts || 0) + 1;
+      if (attempts >= MAX_RESET_ATTEMPTS) {
+        await run("UPDATE password_resets SET used = 1, attempts = ? WHERE id = ?", attempts, reset.id);
+        throw new ApiError("کد بازیابی چند بار اشتباه وارد شد. کد جدید بگیرید.");
+      }
+      await run("UPDATE password_resets SET attempts = ? WHERE id = ?", attempts, reset.id);
+      throw new ApiError("کد بازیابی درست نیست.");
+    }
     await run("UPDATE users SET pin_hash = ?, updated_at = ? WHERE id = ?", await hashPin(body.new_pin), now(), user.id);
     await run("UPDATE password_resets SET used = 1 WHERE id = ?", reset.id);
     await run("DELETE FROM sessions WHERE user_id = ?", user.id);
     const token = await createSession(user.id);
-    return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400) });
+    return json({ user: publicUser(user) }, 200, { "set-cookie": sessionCookie(token, SESSION_DAYS * 86400, isHttps(req, url)) });
   }, false);
 
   route("GET", /^\/api\/me$/, async ({ user }) => {

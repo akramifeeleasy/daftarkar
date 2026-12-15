@@ -24,7 +24,7 @@ function wrapDatabase(raw) {
         },
         async run(...params) {
           const info = stmt.run(...params);
-          return { lastInsertRowid: Number(info.lastInsertRowid ?? 0) };
+          return { lastInsertRowid: Number(info.lastInsertRowid ?? 0), changes: Number(info.changes ?? 0) };
         },
       };
     },
