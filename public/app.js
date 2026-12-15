@@ -150,6 +150,7 @@ const ICONS = {
   edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14 6l4 4"/>',
   camera: '<rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13" r="4"/><path d="M9 7l1.5-2.5h3L15 7"/>',
   chevron: '<path d="M9 5l7 7-7 7"/>',
+  back: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   alert: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   phone: '<path d="M6 3h3l1.7 4.3-2 1.6a12 12 0 0 0 5.4 5.4l1.6-2L20 14v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>',
@@ -161,6 +162,65 @@ const ICONS = {
 };
 const icon = (name, cls = "") =>
   `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+
+/* ---------------- navigation history ---------------- */
+/* Every screen and modal adds one history step. Back closes a modal or returns
+   to the previous screen. At the dashboard a first Back shows an exit warning
+   and a second Back within the window leaves the app. */
+const navStack = [];
+let modalOnHistory = false;
+let onExitBase = false;
+let exitUntil = 0;
+let exitTimer = null;
+let ignoreNextPop = false;
+const EXIT_WINDOW = 2500;
+
+const snapshot = () => ({
+  route: state.route,
+  calendarFrom: state.calendarFrom,
+  taskFilter: state.taskFilter,
+  cashTab: state.cashTab,
+  contactsQuery: state.contactsQuery,
+});
+
+function initNav() {
+  navStack.length = 0;
+  modalOnHistory = false;
+  onExitBase = false;
+  exitUntil = 0;
+  clearTimeout(exitTimer);
+  history.replaceState({ dk: "base" }, "");
+  history.pushState({ dk: "guard" }, "");
+}
+
+/* After an exit warning the pointer sits on the base entry; put the guard back
+   before any new in-app move so the next Back warns again. */
+function ensureGuard() {
+  if (!onExitBase) return;
+  history.pushState({ dk: "guard" }, "");
+  onExitBase = false;
+  exitUntil = 0;
+  clearTimeout(exitTimer);
+}
+
+function goRoute(d) {
+  const prev = snapshot();
+  const next = { ...prev, route: d.route };
+  if (d.route === "calendar") next.calendarFrom = d.day === "tomorrow" ? J.addDays(J.todayISO(), 1) : J.todayISO();
+  if (d.route === "tasks" && d.filter) next.taskFilter = d.filter;
+  const changed = next.route !== prev.route || next.calendarFrom !== prev.calendarFrom || next.taskFilter !== prev.taskFilter;
+  closeModalDom();
+  if (modalOnHistory) {
+    modalOnHistory = false;
+    history.replaceState({ dk: "screen" }, "");
+  } else if (changed) {
+    ensureGuard();
+    history.pushState({ dk: "screen" }, "");
+  }
+  if (changed) navStack.push(prev);
+  Object.assign(state, next);
+  render();
+}
 
 /* ---------------- modal ---------------- */
 function openModal({ title, body, footer = "" }) {
@@ -175,6 +235,11 @@ function openModal({ title, body, footer = "" }) {
         ${footer ? `<div class="divider"></div>${footer}` : ""}
       </div>
     </div>`;
+  if (!modalOnHistory) {
+    ensureGuard();
+    history.pushState({ dk: "modal" }, "");
+    modalOnHistory = true;
+  }
   $modal.classList.add("open");
   document.body.classList.add("locked");
   const backdrop = $modal.querySelector(".modal-backdrop");
@@ -183,11 +248,56 @@ function openModal({ title, body, footer = "" }) {
   });
 }
 
-function closeModal() {
+function closeModalDom() {
   $modal.innerHTML = "";
   $modal.classList.remove("open");
   document.body.classList.remove("locked");
 }
+
+function closeModal() {
+  closeModalDom();
+  if (modalOnHistory) {
+    modalOnHistory = false;
+    ignoreNextPop = true;
+    history.back();
+  }
+}
+
+window.addEventListener("popstate", () => {
+  if (ignoreNextPop) {
+    ignoreNextPop = false;
+    return;
+  }
+  if (!state.me) return;
+  if (modalOnHistory) {
+    modalOnHistory = false;
+    closeModalDom();
+    return;
+  }
+  if (onExitBase) {
+    // Moved forward onto the guard entry; disarm the exit warning.
+    onExitBase = false;
+    exitUntil = 0;
+    clearTimeout(exitTimer);
+    if (history.state?.dk !== "guard") history.pushState({ dk: "guard" }, "");
+    return;
+  }
+  if (navStack.length) {
+    Object.assign(state, navStack.pop());
+    render();
+    return;
+  }
+  // Root dashboard: first Back warns, a second Back within the window exits.
+  onExitBase = true;
+  exitUntil = Date.now() + EXIT_WINDOW;
+  clearTimeout(exitTimer);
+  exitTimer = setTimeout(() => {
+    if (onExitBase && Date.now() >= exitUntil) ensureGuard();
+  }, EXIT_WINDOW);
+  toast("برای خروج دوباره بک را بزنید");
+});
+
+const backHomeRow = `<div class="back-row"><button class="btn ghost sm back-home" data-action="home">${icon("back")}بازگشت به داشبورد</button></div>`;
 
 function confirmDialog(message, onYes, { yes = "تأیید و حذف", no = "انصراف" } = {}) {
   openModal({
@@ -398,6 +508,7 @@ async function afterLogin() {
   state.unread = me.unread;
   state.smsSandbox = me.sms_sandbox;
   state.route = "today";
+  initNav();
   render();
 }
 
@@ -432,7 +543,7 @@ async function render() {
   try {
     const html = await view();
     if (token !== state.token) return;
-    $root.innerHTML = layout(html);
+    $root.innerHTML = layout(`${state.route === "today" ? "" : backHomeRow}${html}`);
     window.scrollTo({ top: 0 });
   } catch (err) {
     if (token !== state.token) return;
@@ -1283,15 +1394,8 @@ const actions = {
   noop: () => {},
   refresh: () => render(),
   menu: () => openMenu(),
-  go: (d) => {
-    closeModal();
-    if (d.route === "calendar") {
-      state.calendarFrom = d.day === "tomorrow" ? J.addDays(J.todayISO(), 1) : J.todayISO();
-    }
-    if (d.route === "tasks" && d.filter) state.taskFilter = d.filter;
-    state.route = d.route;
-    render();
-  },
+  go: (d) => goRoute(d),
+  home: () => goRoute({ route: "today" }),
   "auth-mode": (d) => {
     state.authMode = d.mode;
     state.forgotStep = 1;
@@ -1419,6 +1523,7 @@ const actions = {
       /* ignore */
     }
     state.me = null;
+    navStack.length = 0;
     closeModal();
     renderAuth();
     toast("از حساب خارج شدید");

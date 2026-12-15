@@ -103,6 +103,8 @@ a { color: var(--accent-2); text-decoration: none; }
 }
 
 .view { padding: 16px 16px 8px; animation: fade 0.28s ease both; }
+.back-row { margin-bottom: 10px; }
+.back-home { border-color: rgba(255, 122, 41, 0.28); color: var(--accent-2); }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .tabbar {
