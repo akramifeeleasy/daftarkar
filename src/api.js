@@ -1132,13 +1132,9 @@ export function createApi(db) {
     const category = requireText(body.category, "موضوع هزینه", 120);
     const date = requireIsoDate(body.date || todayISO(), "تاریخ", { allowFuture: false });
     const comp = await company(user);
-    const limit = Number(comp.petty_cash_limit) || 0;
     const balance = await cashBalance(user.company_id);
     if (balance - amount < 0) {
       throw new ApiError(`موجودی تنخواه کافی نیست. موجودی فعلی: ${balance.toLocaleString("en-US")} تومان`);
-    }
-    if (limit > 0 && amount > limit) {
-      throw new ApiError("مبلغ هزینه از سقف تنخواه شرکت بیشتر است.");
     }
     let receipt = null;
     if (body.receipt_image) {

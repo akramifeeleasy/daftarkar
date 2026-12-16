@@ -1701,7 +1701,7 @@ function openCompanyLimitForm() {
     title: "سقف تنخواه شرکت",
     body: `<form data-form="company-limit">
       <label class="field"><span>سقف (تومان)</span><input id="limit" class="phone-input" type="text" inputmode="numeric" value="${state.company?.petty_cash_limit || 0}" required /></label>
-      <p class="muted small" style="margin-bottom:12px">هزینه بیش از موجودی یا بیش از این سقف ثبت نمی‌شود.</p>
+      <p class="muted small" style="margin-bottom:12px">هزینه بیش از موجودی ثبت نمی‌شود.</p>
       <button class="btn primary block" type="submit">ذخیره</button>
     </form>`,
   });
