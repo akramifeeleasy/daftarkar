@@ -2,6 +2,10 @@ name = "daftarkareman"
 main = "worker.js"
 compatibility_date = "2025-01-01"
 
+routes = [
+  { pattern = "app.daftarekareman.ir", custom_domain = true }
+]
+
 [assets]
 directory = "public"
 binding = "ASSETS"
