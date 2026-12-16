@@ -1,0 +1,8 @@
+name = "daftarkareman"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
