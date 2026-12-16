@@ -137,6 +137,18 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+CREATE TABLE IF NOT EXISTS attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  owner_type TEXT NOT NULL,
+  owner_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_by_user_id INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attach_owner ON attachments(owner_type, owner_id);
 CREATE INDEX IF NOT EXISTS idx_appt_date ON appointments(company_id, date);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(company_id, due_date);
 CREATE INDEX IF NOT EXISTS idx_contacts_office ON contacts(company_id, office_id);

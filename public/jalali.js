@@ -165,6 +165,14 @@ export function weekdayIndex(iso) {
   return isoToDate(iso).getUTCDay();
 }
 
+/** Range of a given Jalali month as ISO dates. */
+export function jalaliMonthRange(jy, jm) {
+  const from = jToISO(jy, jm, 1);
+  const next = jm === 12 ? { y: jy + 1, m: 1 } : { y: jy, m: jm + 1 };
+  const to = addDays(jToISO(next.y, next.m, 1), -1);
+  return { from, to, jy, jm };
+}
+
 /** Current Jalali month range as ISO dates. */
 export function currentJalaliMonthRange(baseISO = todayISO()) {
   const { jy, jm } = isoToJ(baseISO);

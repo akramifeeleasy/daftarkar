@@ -6,6 +6,9 @@ import { sendSms, smsConfigured } from "./sms.js";
 import { sendPushToUser, getVapidPublicKey } from "./push.js";
 
 const MAX_RECEIPT = 2_000_000; // base64 chars
+const MAX_ATTACHMENT = 1_100_000; // data URL chars per attachment
+const MAX_ATTACHMENTS = 5; // per expense or appointment
+const ATTACHMENT_TYPES = ["expense", "appointment"];
 const COOKIE = "dk_session";
 const SESSION_DAYS = 30;
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -241,6 +244,25 @@ export function createApi(db) {
     const list = Array.isArray(body.permissions) ? body.permissions : String(body.permissions).split(",");
     const clean = FEATURES.filter((k) => list.map((x) => String(x).trim()).includes(k));
     return clean.join(",");
+  }
+
+  /* An attachment belongs to one expense or one appointment of the same company.
+     Non-owners only reach records of their own office. */
+  async function attachmentOwner(user, ownerType, ownerId) {
+    if (!ATTACHMENT_TYPES.includes(ownerType)) throw new ApiError("نوع پیوست معتبر نیست.");
+    if (ownerType === "expense") {
+      requireFeature(user, "cash");
+      if (user.role === "team") throw new ApiError("تنخواه فقط برای رئیس دفتر و مدیر شرکت است.", 403);
+      const exp = await one("SELECT * FROM petty_cash_expenses WHERE id = ? AND company_id = ?", Number(ownerId), user.company_id);
+      if (!exp) throw new ApiError("هزینه یافت نشد.", 404);
+      if (user.role !== "owner" && Number(exp.office_id) !== Number(user.office_id)) throw new ApiError("دسترسی ندارید.", 403);
+      return exp;
+    }
+    requireFeature(user, "appointments");
+    const appt = await one("SELECT * FROM appointments WHERE id = ? AND company_id = ?", Number(ownerId), user.company_id);
+    if (!appt) throw new ApiError("جلسه یافت نشد.", 404);
+    if (user.role !== "owner" && Number(appt.office_id) !== Number(user.office_id)) throw new ApiError("دسترسی ندارید.", 403);
+    return appt;
   }
 
   // ---------- notifications ----------
@@ -662,7 +684,14 @@ export function createApi(db) {
     const from = url.searchParams.get("from") || todayISO();
     const to = url.searchParams.get("to") || addDays(todayISO(), 6);
     const rows = await appointmentQuery(user, requireIsoDate(from, "از تاریخ"), requireIsoDate(to, "تا تاریخ"), url.searchParams.get("office_id"));
-    return json({ appointments: rows });
+    const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+    const status = url.searchParams.get("status");
+    const filtered = rows.filter((a) => {
+      if (status && a.status !== status) return false;
+      if (!q) return true;
+      return [a.title, a.location, a.note, a.contact_name, a.office_name].some((v) => String(v || "").toLowerCase().includes(q));
+    });
+    return json({ appointments: filtered });
   });
 
   route("POST", /^\/api\/appointments$/, async ({ user, body }) => {
@@ -778,6 +807,7 @@ export function createApi(db) {
     const appt = await one("SELECT * FROM appointments WHERE id = ? AND company_id = ?", Number(params[0]), user.company_id);
     if (!appt) throw new ApiError("جلسه یافت نشد.", 404);
     await officeOf(user, appt.office_id);
+    await run("DELETE FROM attachments WHERE owner_type = 'appointment' AND owner_id = ?", appt.id);
     await run("DELETE FROM appointments WHERE id = ?", appt.id);
     return json({ ok: true });
   });
@@ -921,10 +951,19 @@ export function createApi(db) {
     if (scope === "today") { sql += " AND t.due_date IS NOT NULL AND t.due_date <= ? AND t.status IN ('todo','in_progress')"; params.push(today); }
     if (scope === "week") { sql += " AND t.due_date IS NOT NULL AND t.due_date <= ? AND t.status IN ('todo','in_progress')"; params.push(addDays(today, 7)); }
     if (scope === "nodate") sql += " AND t.due_date IS NULL";
+    const priority = url.searchParams.get("priority");
+    if (priority && ["low", "medium", "high"].includes(priority)) { sql += " AND t.priority = ?"; params.push(priority); }
+    const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
     sql += ` ORDER BY CASE t.status WHEN 'in_progress' THEN 0 WHEN 'todo' THEN 1 WHEN 'done' THEN 2 ELSE 3 END,
              CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
              COALESCE(t.due_date, '9999-12-31')`;
-    return json({ tasks: await all(sql, ...params) });
+    let tasks = await all(sql, ...params);
+    if (q) {
+      tasks = tasks.filter((t) =>
+        [t.title, t.note, t.assignee_name, t.contact_name, t.office_name, t.creator_name].some((v) => String(v || "").toLowerCase().includes(q)),
+      );
+    }
+    return json({ tasks });
   });
 
   route("POST", /^\/api\/tasks$/, async ({ user, body }) => {
@@ -1070,7 +1109,8 @@ export function createApi(db) {
     if (user.role === "team") throw new ApiError("تنخواه فقط برای رئیس دفتر و مدیر شرکت است.", 403);
     const params = [user.company_id];
     let sql = `SELECT e.*, o.name AS office_name, u.name AS created_by_name,
-                 CASE WHEN e.receipt_image IS NULL THEN 0 ELSE 1 END AS has_receipt
+                 CASE WHEN e.receipt_image IS NULL THEN 0 ELSE 1 END AS has_receipt,
+                 (SELECT COUNT(*) FROM attachments at WHERE at.owner_type = 'expense' AND at.owner_id = e.id) AS attachment_count
                FROM petty_cash_expenses e JOIN offices o ON o.id = e.office_id
                LEFT JOIN users u ON u.id = e.created_by_user_id
                WHERE e.company_id = ?`;
@@ -1105,13 +1145,13 @@ export function createApi(db) {
       if (String(body.receipt_image).length > MAX_RECEIPT) throw new ApiError("حجم تصویر رسید زیاد است.");
       receipt = String(body.receipt_image);
     }
-    await run(
+    const expRow = await run(
       `INSERT INTO petty_cash_expenses (company_id, office_id, amount, category, note, receipt_image, date, created_by_user_id, created_at)
        VALUES (?,?,?,?,?,?,?,?,?)`,
       user.company_id, officeId, amount, category, body.note || null, receipt, date, user.id, now(),
     );
     await checkCashWarning(comp);
-    return json({ ok: true, summary: await cashSummary(user) });
+    return json({ ok: true, id: Number(expRow.lastInsertRowid), summary: await cashSummary(user) });
   });
 
   route("GET", /^\/api\/petty-cash\/expenses\/(\d+)\/receipt$/, async ({ user, params }) => {
@@ -1124,6 +1164,93 @@ export function createApi(db) {
     if (!allowed) throw new ApiError("دسترسی به تصویر رسید ندارید.", 403);
     if (!expense.receipt_image) throw new ApiError("این هزینه رسید تصویری ندارد.", 404);
     return json({ image: expense.receipt_image });
+  });
+
+  // ---- monthly expense report ----
+  route("GET", /^\/api\/reports\/expenses$/, async ({ user, url }) => {
+    requireFeature(user, "cash");
+    if (user.role === "team") throw new ApiError("گزارش تنخواه فقط برای رئیس دفتر و مدیر شرکت است.", 403);
+    const month = currentJalaliMonthRange();
+    const from = url.searchParams.get("from") ? requireIsoDate(url.searchParams.get("from"), "از تاریخ") : month.from;
+    const to = url.searchParams.get("to") ? requireIsoDate(url.searchParams.get("to"), "تا تاریخ") : month.to;
+    const params = [user.company_id, from, to];
+    let sql = `SELECT e.id, e.date, e.amount, e.category, e.note, o.name AS office_name, u.name AS created_by_name,
+                 (SELECT COUNT(*) FROM attachments at WHERE at.owner_type = 'expense' AND at.owner_id = e.id) AS attachment_count
+               FROM petty_cash_expenses e JOIN offices o ON o.id = e.office_id
+               LEFT JOIN users u ON u.id = e.created_by_user_id
+               WHERE e.company_id = ? AND e.date >= ? AND e.date <= ?`;
+    if (user.role !== "owner") { sql += " AND e.office_id = ?"; params.push(user.office_id); }
+    sql += " ORDER BY e.date DESC, e.id DESC";
+    const rows = await all(sql, ...params);
+    const byCategory = {};
+    const byOffice = {};
+    let total = 0;
+    for (const r of rows) {
+      const amount = Number(r.amount) || 0;
+      total += amount;
+      byCategory[r.category] = (byCategory[r.category] || 0) + amount;
+      byOffice[r.office_name] = (byOffice[r.office_name] || 0) + amount;
+    }
+    return json({
+      from, to, total, count: rows.length, expenses: rows,
+      by_category: Object.entries(byCategory).map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount),
+      by_office: Object.entries(byOffice).map(([office_name, amount]) => ({ office_name, amount })).sort((a, b) => b.amount - a.amount),
+    });
+  });
+
+  // ---- attachments (files and photos of expenses and appointments) ----
+  route("GET", /^\/api\/attachments$/, async ({ user, url }) => {
+    const ownerType = String(url.searchParams.get("owner_type") || "");
+    const owner = await attachmentOwner(user, ownerType, url.searchParams.get("owner_id"));
+    const rows = await all(
+      `SELECT a.id, a.owner_type, a.owner_id, a.name, a.mime, a.created_at, u.name AS created_by_name,
+              LENGTH(a.data) AS size
+       FROM attachments a LEFT JOIN users u ON u.id = a.created_by_user_id
+       WHERE a.company_id = ? AND a.owner_type = ? AND a.owner_id = ? ORDER BY a.id`,
+      user.company_id, ownerType, owner.id,
+    );
+    return json({ attachments: rows });
+  });
+
+  route("POST", /^\/api\/attachments$/, async ({ user, body }) => {
+    const ownerType = String(body.owner_type || "");
+    const owner = await attachmentOwner(user, ownerType, body.owner_id);
+    if (user.role === "team") throw new ApiError("ثبت پیوست فقط توسط رئیس دفتر یا مدیر شرکت است.", 403);
+    const name = requireText(body.name, "نام فایل", 120);
+    const mime = String(body.mime || "").trim().toLowerCase();
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(mime) && mime !== "application/pdf") {
+      throw new ApiError("فقط عکس یا فایل PDF قابل پیوست است.");
+    }
+    const data = String(body.data || "");
+    if (!data.startsWith(`data:${mime};base64,`) && !data.startsWith("data:image/")) {
+      throw new ApiError("فایل پیوست معتبر نیست.");
+    }
+    if (data.length > MAX_ATTACHMENT) throw new ApiError("حجم فایل پیوست زیاد است. حداکثر هر فایل ۸۰۰ کیلوبایت.");
+    const count = (await one(
+      "SELECT COUNT(*) AS c FROM attachments WHERE owner_type = ? AND owner_id = ?", ownerType, owner.id,
+    )).c;
+    if (Number(count) >= MAX_ATTACHMENTS) throw new ApiError(`حداکثر ${MAX_ATTACHMENTS} فایل برای هر مورد مجاز است.`);
+    const res = await run(
+      "INSERT INTO attachments (company_id, owner_type, owner_id, name, mime, data, created_by_user_id, created_at) VALUES (?,?,?,?,?,?,?,?)",
+      user.company_id, ownerType, owner.id, name, mime, data, user.id, now(),
+    );
+    return json({ attachment: { id: Number(res.lastInsertRowid), owner_type: ownerType, owner_id: owner.id, name, mime } });
+  });
+
+  route("GET", /^\/api\/attachments\/(\d+)$/, async ({ user, params }) => {
+    const row = await one("SELECT * FROM attachments WHERE id = ? AND company_id = ?", Number(params[0]), user.company_id);
+    if (!row) throw new ApiError("پیوست یافت نشد.", 404);
+    await attachmentOwner(user, row.owner_type, row.owner_id);
+    return json({ attachment: { id: row.id, name: row.name, mime: row.mime, data: row.data } });
+  });
+
+  route("DELETE", /^\/api\/attachments\/(\d+)$/, async ({ user, params }) => {
+    const row = await one("SELECT * FROM attachments WHERE id = ? AND company_id = ?", Number(params[0]), user.company_id);
+    if (!row) throw new ApiError("پیوست یافت نشد.", 404);
+    await attachmentOwner(user, row.owner_type, row.owner_id);
+    if (user.role === "team") throw new ApiError("حذف پیوست فقط توسط رئیس دفتر یا مدیر شرکت است.", 403);
+    await run("DELETE FROM attachments WHERE id = ?", row.id);
+    return json({ ok: true });
   });
 
   // ---- push (system notifications on phone and Windows) ----

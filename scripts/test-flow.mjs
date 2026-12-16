@@ -265,6 +265,46 @@ try {
   const relogin = await request("/api/auth/login", { method: "POST", body: { phone: "09125557771", pin: "4321" } });
   ok(relogin.status === 200, "ورود با رمز جدید");
 
+  console.log("۹) جست‌وجو، گزارش ماهانه و پیوست‌ها");
+  res = await request("/api/tasks?q=فاکتور&priority=high");
+  ok(res.status === 200 && res.data.tasks.some((t) => t.id === taskId), "جست‌وجوی وظیفه با اولویت", JSON.stringify(res.data));
+  res = await request("/api/tasks?q=چیزی‌که‌نیست");
+  ok(res.status === 200 && res.data.tasks.length === 0, "جست‌وجوی وظیفهٔ ناموجود");
+  res = await request(`/api/appointments?from=${todayISO()}&to=${todayISO()}&q=قرارداد`);
+  ok(res.status === 200 && res.data.appointments.some((a) => a.id === apptId), "جست‌وجوی جلسه با عنوان", JSON.stringify(res.data));
+  res = await request(`/api/appointments?from=${todayISO()}&to=${todayISO()}&status=cancelled`);
+  ok(res.status === 200 && res.data.appointments.every((a) => a.status === "cancelled"), "فیلتر وضعیت جلسه");
+
+  res = await request(`/api/reports/expenses?from=${todayISO()}&to=${todayISO()}`);
+  ok(res.status === 200 && res.data.total === 1200000 && res.data.count >= 1, "گزارش هزینه‌های ماه", JSON.stringify(res.data).slice(0, 160));
+  ok(res.data.by_category.length === 1 && res.data.by_category[0].category === "پذیرایی", "گزارش بر اساس موضوع");
+
+  res = await request("/api/attachments", {
+    method: "POST",
+    body: { owner_type: "expense", owner_id: expenseId, name: "receipt.jpg", mime: "image/jpeg", data: "data:image/jpeg;base64,AAAA" },
+  });
+  ok(res.status === 200 && res.data.attachment.id, "پیوست عکس برای هزینه", JSON.stringify(res.data));
+  const expenseAttId = res.data.attachment.id;
+  res = await request("/api/attachments", {
+    method: "POST",
+    body: { owner_type: "appointment", owner_id: apptId, name: "file.pdf", mime: "application/pdf", data: "data:application/pdf;base64,AAAA" },
+  });
+  ok(res.status === 200, "پیوست PDF برای جلسه", JSON.stringify(res.data));
+  const apptAttId = res.data.attachment.id;
+  res = await request("/api/attachments", {
+    method: "POST",
+    body: { owner_type: "expense", owner_id: expenseId, name: "bad.exe", mime: "application/x-msdownload", data: "data:application/x-msdownload;base64,AAAA" },
+  });
+  ok(res.status === 400, "فایل غیرمجاز رد می‌شود");
+  res = await request(`/api/attachments?owner_type=expense&owner_id=${expenseId}`);
+  ok(res.status === 200 && res.data.attachments.length === 1 && res.data.attachments[0].data === undefined, "فهرست پیوست‌ها");
+  res = await request(`/api/attachments/${expenseAttId}`);
+  ok(res.status === 200 && res.data.attachment.data.startsWith("data:image/jpeg"), "دریافت محتوای پیوست");
+  res = await request(`/api/attachments/${expenseAttId}`, { method: "DELETE" });
+  ok(res.status === 200, "حذف پیوست");
+  res = await request(`/api/attachments/${apptAttId}`, { method: "DELETE" });
+  ok(res.status === 200, "حذف پیوست جلسه");
+
   console.log(`\n✅ همهٔ ${passed} بررسی گذشت.`);
 } catch (error) {
   console.error(`\n❌ ${error.message}`);

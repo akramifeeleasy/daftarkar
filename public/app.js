@@ -15,6 +15,13 @@ const state = {
   forgotStep: 1,
   forgotPhone: "",
   taskFilter: "open",
+  taskQuery: "",
+  taskPriority: "",
+  apptQuery: "",
+  apptStatus: "",
+  reportOffset: 0,
+  report: null,
+  expenses: [],
   cashTab: "expenses",
   contactsQuery: "",
   calendarFrom: null,
@@ -243,6 +250,8 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   phone: '<path d="M6 3h3l1.7 4.3-2 1.6a12 12 0 0 0 5.4 5.4l1.6-2L20 14v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  clip: '<path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5L10.5 17.5a2 2 0 0 1-3-3L15 7"/>',
+  download: '<path d="M12 4v12M7 12l5 5 5-5M4 20h16"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.4 8.3-8 9-4.6-.7-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -269,6 +278,10 @@ const snapshot = () => ({
   taskFilter: state.taskFilter,
   cashTab: state.cashTab,
   contactsQuery: state.contactsQuery,
+  taskQuery: state.taskQuery,
+  taskPriority: state.taskPriority,
+  apptQuery: state.apptQuery,
+  apptStatus: state.apptStatus,
 });
 
 function initNav() {
@@ -833,31 +846,62 @@ async function viewCalendar() {
   const today = J.todayISO();
   const from = state.calendarFrom || today;
   const to = J.addDays(from, 6);
-  const { appointments } = await api(`/api/appointments?from=${from}&to=${to}`);
-  const sorted = sortByTime(appointments);
+  const q = state.apptQuery;
+  const st = state.apptStatus;
+  const searching = Boolean(q || st);
+  let sorted;
+  if (searching) {
+    const params = new URLSearchParams({ from: J.addDays(today, -90), to: J.addDays(today, 180) });
+    if (q) params.set("q", q);
+    if (st) params.set("status", st);
+    const { appointments } = await api(`/api/appointments?${params}`);
+    sorted = sortByTime(appointments);
+  } else {
+    const { appointments } = await api(`/api/appointments?from=${from}&to=${to}`);
+    sorted = sortByTime(appointments);
+  }
   state.appointments = sorted;
-  const byDay = {};
-  for (const a of sorted) (byDay[a.date] ||= []).push(a);
-  let days = "";
-  for (let i = 0; i < 7; i += 1) {
-    const iso = J.addDays(from, i);
-    const { jd, jm } = J.isoToJ(iso);
-    const list = byDay[iso] || [];
-    days += `<div class="day-block" style="margin-bottom:14px">
-      <div class="day-head" style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-        <span class="avatar" style="${iso === from ? "" : "background:rgba(255,255,255,.06);color:var(--muted)"}">${J.faNum(jd)}</span>
-        <div class="grow"><strong style="font-size:13.5px">${J.weekdayName(iso)} ${iso === from ? '<span class="chip st-confirmed" style="margin-inline-start:6px">امروز</span>' : ""}</strong>
-        <small class="muted" style="display:block;font-size:11px">${J.MONTHS[jm - 1]}</small></div>
-      </div>
-      ${list.length ? list.map((a) => apptItem(a)).join("") : `<p class="muted small" style="padding:4px 2px 6px">جلسه‌ای نیست</p>`}
+  const statusChips = [["", "همه"], ...Object.entries(STATUS_LABEL)];
+  const filterBar = `
+    <div class="field" style="position:relative;margin-bottom:10px">
+      <input id="appt-search" type="text" value="${esc(q)}" data-search="appointments" placeholder="جست‌وجوی عنوان، مخاطب یا مکان…" />
+    </div>
+    <div class="chips-row">
+      ${statusChips.map(([k, label]) => `<button class="filter-chip ${st === k ? "active" : ""}" data-action="appt-status-filter" data-status="${k}">${label}</button>`).join("")}
     </div>`;
+  let body;
+  if (searching) {
+    body = sorted.length
+      ? `<div class="section-title"><h2>نتیجهٔ جست‌وجو (${J.faNum(sorted.length)})</h2></div>
+         <p class="muted small" style="margin-bottom:8px">جست‌وجو در جلسه‌های ۹۰ روز قبل تا ۱۸۰ روز بعد</p>
+         <div class="list-2">${sorted.map((a) => apptItem(a)).join("")}</div>`
+      : `<div class="empty">${icon("calendar")}<p>جلسه‌ای با این فیلتر پیدا نشد.</p></div>`;
+  } else {
+    const byDay = {};
+    for (const a of sorted) (byDay[a.date] ||= []).push(a);
+    let days = "";
+    for (let i = 0; i < 7; i += 1) {
+      const iso = J.addDays(from, i);
+      const { jd, jm } = J.isoToJ(iso);
+      const list = byDay[iso] || [];
+      days += `<div class="day-block" style="margin-bottom:14px">
+        <div class="day-head" style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <span class="avatar" style="${iso === from ? "" : "background:rgba(255,255,255,.06);color:var(--muted)"}">${J.faNum(jd)}</span>
+          <div class="grow"><strong style="font-size:13.5px">${J.weekdayName(iso)} ${iso === from ? '<span class="chip st-confirmed" style="margin-inline-start:6px">امروز</span>' : ""}</strong>
+          <small class="muted" style="display:block;font-size:11px">${J.MONTHS[jm - 1]}</small></div>
+        </div>
+        ${list.length ? list.map((a) => apptItem(a)).join("") : `<p class="muted small" style="padding:4px 2px 6px">جلسه‌ای نیست</p>`}
+      </div>`;
+    }
+    body = `<div class="days-grid">${days}</div>`;
   }
   return `
     <div class="page-head">
       <div><h1>تقویم دفتر</h1><p>${from === today ? "هفت روز پیشِ رو" : `از ${J.relativeDayLabel(from)}`} • ${J.formatJalali(from)}</p></div>
       ${canWrite() ? `<div class="head-actions"><button class="btn ghost sm" data-action="go" data-route="calendar" data-day="today">امروز</button><button class="btn primary sm" data-action="new-appointment">${icon("plus")}جلسه</button></div>` : ""}
     </div>
-    <div class="days-grid">${days}</div>`;
+    ${filterBar}
+    ${body}`;
 }
 
 async function viewTasks() {
@@ -869,16 +913,27 @@ async function viewTasks() {
     mine: "mine=1&status=open",
     all: "",
   };
-  const { tasks } = await api(`/api/tasks?${map[filter] || ""}`);
+  const params = new URLSearchParams(map[filter] || "");
+  if (state.taskQuery) params.set("q", state.taskQuery);
+  if (state.taskPriority) params.set("priority", state.taskPriority);
+  const qs = params.toString();
+  const { tasks } = await api(`/api/tasks${qs ? `?${qs}` : ""}`);
   state.tasks = tasks;
   const chips = [["open", "باز"], ["today", "سررسید امروز"], ["week", "این هفته"], ["mine", "وظایف من"], ["all", "همه"]];
+  const priorities = [["", "همه اولویت‌ها"], ...Object.entries(PRIORITY_LABEL)];
   return `
     <div class="page-head">
       <div><h1>وظایف</h1><p>${J.faNum(tasks.length)} وظیفه</p></div>
       <button class="btn primary sm" data-action="new-task">${icon("plus")}وظیفه</button>
     </div>
+    <div class="field" style="position:relative;margin-bottom:10px">
+      <input id="task-search" type="text" value="${esc(state.taskQuery)}" data-search="tasks" placeholder="جست‌وجوی عنوان، توضیح، مسئول یا مخاطب…" />
+    </div>
     <div class="chips-row">
       ${chips.map(([k, label]) => `<button class="filter-chip ${filter === k ? "active" : ""}" data-action="filter-tasks" data-filter="${k}">${label}</button>`).join("")}
+    </div>
+    <div class="chips-row" style="margin-bottom:12px">
+      ${priorities.map(([k, label]) => `<button class="filter-chip ${state.taskPriority === k ? "active" : ""}" data-action="task-priority" data-priority="${k}">${label}</button>`).join("")}
     </div>
     ${tasks.length ? `<div class="list-2">${tasks.map((t) => taskItem(t, { showOffice: state.me.role === "owner" })).join("")}</div>` : `<div class="empty">${icon("check")}<p>وظیفه‌ای در این فهرست نیست.</p></div>`}`;
 }
@@ -919,13 +974,22 @@ async function viewContacts() {
 }
 
 async function viewCash() {
-  const [bal, ex, dep] = await Promise.all([
+  const today = J.isoToJ(J.todayISO());
+  let ry = today.jy;
+  let rm = today.jm - (state.reportOffset || 0);
+  while (rm < 1) { rm += 12; ry -= 1; }
+  const repRange = J.jalaliMonthRange(ry, rm);
+  const [bal, ex, dep, rep] = await Promise.all([
     api("/api/petty-cash/balance"),
     api("/api/petty-cash/expenses"),
     api("/api/petty-cash/deposits"),
+    api(`/api/reports/expenses?from=${repRange.from}&to=${repRange.to}`),
   ]);
+  state.expenses = ex.expenses;
+  state.report = { ...rep, jy: ry, jm: rm };
   const tab = state.cashTab;
   const maxOffice = Math.max(1, ...bal.by_office.map((o) => Number(o.total)));
+  const maxCat = Math.max(1, ...rep.by_category.map((c) => Number(c.amount) || 0));
   return `
     <div class="page-head">
       <div><h1>تنخواه شرکت</h1><p>حساب واحد • ${J.formatJalali(bal.month_from, { withYear: false })} تا ${J.formatJalali(bal.month_to)}</p></div>
@@ -955,6 +1019,26 @@ async function viewCash() {
       </div>`).join("") || '<p class="muted small">داده‌ای نیست</p>'}
     </div>
 
+    <div class="section-title"><h2>گزارش ماهانه و خروجی</h2></div>
+    <div class="card report-card">
+      <div class="report-head">
+        <button class="icon-btn" data-action="report-month" data-dir="prev" aria-label="ماه قبل">${icon("chevron")}</button>
+        <div class="grow" style="text-align:center">
+          <strong>${J.MONTHS[rm - 1]} ${J.faNum(ry)}</strong>
+          <span class="meta small muted" style="display:block">${J.faNum(rep.count)} هزینه • ${J.faMoney(rep.total)} تومان</span>
+        </div>
+        <button class="icon-btn flip" data-action="report-month" data-dir="next" aria-label="ماه بعد" ${state.reportOffset ? "" : "disabled"}>${icon("chevron")}</button>
+      </div>
+      ${rep.by_category.length
+        ? rep.by_category.map((c) => `<div class="bar-row">
+            <span style="min-width:74px">${esc(c.category)}</span>
+            <span class="bar"><i style="width:${Math.round(((Number(c.amount) || 0) / maxCat) * 100)}%"></i></span>
+            <strong>${J.faMoney(c.amount)}</strong>
+          </div>`).join("")
+        : '<p class="muted small">در این ماه هزینه‌ای ثبت نشده است.</p>'}
+      <button class="btn ghost sm block" style="margin-top:10px" data-action="export-expenses" ${rep.count ? "" : "disabled"}>${icon("download")}خروجی Excel (CSV)</button>
+    </div>
+
     <div class="chips-row" style="margin-top:18px">
       <button class="filter-chip ${tab === "expenses" ? "active" : ""}" data-action="cash-tab" data-tab="expenses">هزینه‌ها (${J.faNum(ex.expenses.length)})</button>
       <button class="filter-chip ${tab === "deposits" ? "active" : ""}" data-action="cash-tab" data-tab="deposits">واریزها (${J.faNum(dep.deposits.length)})</button>
@@ -962,10 +1046,10 @@ async function viewCash() {
     ${tab === "expenses"
       ? ex.expenses.length
         ? `<div class="list-2">${ex.expenses.map(
-            (e) => `<div class="item" data-action="${e.has_receipt ? "receipt" : "noop"}" data-id="${e.id}">
+            (e) => `<div class="item" data-action="expense-detail" data-id="${e.id}" style="cursor:pointer">
               <div class="time">${J.faNum(J.isoToJ(e.date).jd)}<small>${J.MONTHS[J.isoToJ(e.date).jm - 1].slice(0, 4)}</small></div>
               <div class="grow"><strong>${esc(e.category)}</strong>
-                <span class="meta">${esc(e.office_name)}${e.note ? ` • ${esc(e.note)}` : ""}${e.has_receipt ? " • رسید" : ""}</span></div>
+                <span class="meta">${esc(e.office_name)}${e.note ? ` • ${esc(e.note)}` : ""}${e.has_receipt ? " • رسید" : ""}${Number(e.attachment_count) ? ` • ${J.faNum(e.attachment_count)} پیوست` : ""}</span></div>
               <span class="amount">${J.faMoney(e.amount)}</span>
             </div>`,
           ).join("")}</div>`
@@ -1094,7 +1178,7 @@ async function viewSettings() {
     </div>
     <div class="divider"></div>
     <p class="muted small" style="text-align:center;line-height:2">
-      دفتر کار من — نسخهٔ ${J.faNum("1.03")}<br />
+      دفتر کار من — نسخهٔ ${J.faNum("1.04")}<br />
       اپ دفتر شرکت: جلسه، وظیفه، مخاطب و تنخواه
       ${state.smsSandbox ? `<br /><span style="opacity:.75">پیامک در حالت آزمایشی است (بدون کلید کاوه‌نگار).</span>` : ""}
     </div>`;
@@ -1166,14 +1250,21 @@ async function openAppointmentForm(appt = null) {
       ${state.me.role === "office_manager" ? `<label class="check-row"><input id="needs_approval" type="checkbox" ${appt ? (appt.needs_approval ? "checked" : "") : "checked"} /><span>این جلسه به تأیید مدیر شرکت نیاز دارد</span></label>` : ""}
       ${appt ? `<label class="field"><span>وضعیت</span><select id="status">${Object.entries(STATUS_LABEL).map(([k, v]) => `<option value="${k}" ${status === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
       <label class="field"><span>توضیح (اختیاری)</span><textarea id="note" placeholder="یادداشت جلسه">${esc(appt?.note || "")}</textarea></label>
+      <label class="field"><span>پیوست (اختیاری، تا ۵ عکس یا PDF)</span><input id="attachments" type="file" accept="image/*,application/pdf" multiple /></label>
       <button class="btn primary block" type="submit">${appt ? "ذخیرهٔ تغییرات" : "ثبت جلسه"}</button>
     </form>`,
   });
 }
 
-function openAppointmentDetail(id) {
+async function openAppointmentDetail(id) {
   const a = state.appointments.find((x) => x.id === id) || null;
   if (!a) return;
+  let attachments = [];
+  try {
+    ({ attachments } = await api(`/api/attachments?owner_type=appointment&owner_id=${a.id}`));
+  } catch {
+    attachments = [];
+  }
   const allowed = { scheduled: ["confirmed", "completed", "cancelled", "no_show"], confirmed: ["completed", "cancelled", "no_show"], completed: [], cancelled: [], no_show: ["cancelled"] }[a.status] || [];
   const nextLabel = { confirmed: "تأیید جلسه", completed: "انجام شد", cancelled: "لغو جلسه", no_show: "نبوده‌است" };
   openModal({
@@ -1184,7 +1275,8 @@ function openAppointmentDetail(id) {
       <div class="stat-line"><span class="muted">ساعت</span><span>${J.faNum(a.start_time)}${a.end_time ? ` تا ${J.faNum(a.end_time)}` : ""}</span></div>
       ${a.location ? `<div class="stat-line"><span class="muted">مکان</span><span>${esc(a.location)}</span></div>` : ""}
       ${a.contact_name ? `<div class="stat-line"><span class="muted">مخاطب</span><span>${esc(a.contact_name)}</span></div>` : ""}
-      ${a.note ? `<p class="muted small" style="margin-top:10px">${esc(a.note)}</p>` : ""}`,
+      ${a.note ? `<p class="muted small" style="margin-top:10px">${esc(a.note)}</p>` : ""}
+      ${attachmentsBlock(attachments, "appointment", a.id)}`,
     footer: `<div class="modal-actions">
       ${canWrite() && allowed.length ? allowed.map((s) => `<button class="btn ${s === "cancelled" ? "danger" : "ghost"}" data-action="appt-status" data-id="${a.id}" data-status="${s}">${nextLabel[s]}</button>`).join("") : ""}
       ${canWrite() ? `<button class="btn ghost" data-action="edit-appt" data-id="${a.id}">${icon("edit")}ویرایش</button>` : ""}
@@ -1323,7 +1415,7 @@ function openExpenseForm() {
       <label class="field"><span>موضوع هزینه</span><input id="category" type="text" placeholder="مثلاً تاکسی، پذیرایی" required /></label>
       ${isOwner ? `<label class="field"><span>دفتر</span><select id="office_id">${state.offices.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select></label>` : ""}
       <label class="field"><span>تاریخ</span>${dateField("exp-date", J.todayISO())}</label>
-      <label class="field"><span>تصویر رسید (اختیاری)</span><input id="receipt" type="file" accept="image/*" /></label>
+      <label class="field"><span>پیوست‌ها (اختیاری، تا ۵ عکس یا PDF)</span><input id="attachments" type="file" accept="image/*,application/pdf" multiple /></label>
       <label class="field"><span>توضیح (اختیاری)</span><textarea id="note"></textarea></label>
       <button class="btn primary block" type="submit">ثبت هزینه</button>
     </form>`,
@@ -1363,6 +1455,119 @@ async function showReceipt(id) {
   } catch (err) {
     toast(err.message, "error");
   }
+}
+
+/* ---------------- attachments (photos and PDF files) ---------------- */
+const MAX_ATTACHMENT_CHARS = 1_050_000;
+
+function readFileDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("خواندن فایل ممکن نشد."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareAttachment(file) {
+  if (String(file.type || "").startsWith("image/")) {
+    const data = await compressImage(file);
+    if (data.length > MAX_ATTACHMENT_CHARS) throw new Error("حجم تصویر «" + file.name + "» زیاد است.");
+    const name = String(file.name || "عکس").replace(/\.[^.]+$/, "") + ".jpg";
+    return { name, mime: "image/jpeg", data };
+  }
+  if (file.type === "application/pdf") {
+    const data = await readFileDataURL(file);
+    if (data.length > MAX_ATTACHMENT_CHARS) throw new Error("حجم فایل «" + file.name + "» زیاد است. حداکثر حدود ۸۰۰ کیلوبایت.");
+    return { name: file.name || "file.pdf", mime: "application/pdf", data };
+  }
+  throw new Error("فقط عکس یا فایل PDF قابل پیوست است.");
+}
+
+async function uploadAttachments(files, ownerType, ownerId) {
+  const list = [...(files || [])];
+  if (!list.length) return 0;
+  if (list.length > 5) throw new Error("حداکثر ۵ فایل برای هر مورد مجاز است.");
+  let done = 0;
+  for (const file of list) {
+    const item = await prepareAttachment(file);
+    await api("/api/attachments", {
+      method: "POST",
+      body: { owner_type: ownerType, owner_id: ownerId, name: item.name, mime: item.mime, data: item.data },
+    });
+    done += 1;
+  }
+  return done;
+}
+
+function attachmentsBlock(list, ownerType, ownerId) {
+  return `<div class="attach-block">
+    <div class="attach-title">${icon("clip")}<span>پیوست‌ها${list.length ? ` (${J.faNum(list.length)})` : ""}</span></div>
+    ${list.length
+      ? `<div class="attach-list">${list.map((f) => `<div class="attach-row">
+          <button class="attach-name" type="button" data-action="att-view" data-id="${f.id}">${icon("clip")}<span>${esc(f.name)}</span></button>
+          ${canWrite() ? `<button class="icon-btn" type="button" data-action="att-delete" data-id="${f.id}" data-owner="${ownerType}" data-owner-id="${ownerId}" aria-label="حذف پیوست">${icon("trash")}</button>` : ""}
+        </div>`).join("")}</div>`
+      : `<p class="muted small">پیوستی ندارد.</p>`}
+  </div>`;
+}
+
+async function showAttachment(id) {
+  try {
+    const { attachment } = await api(`/api/attachments/${id}`);
+    const isImage = String(attachment.mime).startsWith("image/");
+    openModal({
+      title: attachment.name,
+      body: isImage
+        ? `<img src="${attachment.data}" alt="${esc(attachment.name)}" style="width:100%;border-radius:16px;border:1px solid var(--line)" />`
+        : `<div class="empty soft">${icon("clip")}<p>فایل PDF است. برای دیدن آن دانلود کنید.</p></div>`,
+      footer: `<a class="btn primary block" href="${attachment.data}" download="${esc(attachment.name)}">${icon("download")}دانلود ${esc(attachment.name)}</a>`,
+    });
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function openExpenseDetail(id) {
+  const e = state.expenses.find((x) => x.id === id);
+  if (!e) return;
+  let attachments = [];
+  try {
+    ({ attachments } = await api(`/api/attachments?owner_type=expense&owner_id=${e.id}`));
+  } catch {
+    attachments = [];
+  }
+  openModal({
+    title: `هزینه: ${e.category}`,
+    body: `<div class="stat-line"><span class="muted">مبلغ</span><span>${J.faMoney(e.amount)} تومان</span></div>
+      <div class="stat-line"><span class="muted">تاریخ</span><span>${J.formatJalali(e.date, { withWeekday: true })}</span></div>
+      <div class="stat-line"><span class="muted">دفتر</span><span>${esc(e.office_name || "")}</span></div>
+      ${e.note ? `<p class="muted small" style="margin-top:10px">${esc(e.note)}</p>` : ""}
+      ${Number(e.has_receipt) ? `<button class="btn ghost sm block" style="margin-top:10px" data-action="receipt" data-id="${e.id}">${icon("camera")}دیدن تصویر رسید</button>` : ""}
+      ${attachmentsBlock(attachments, "expense", e.id)}`,
+    footer: `<button class="btn ghost block" data-action="close-modal">بستن</button>`,
+  });
+}
+
+function exportExpensesCsv() {
+  const rep = state.report;
+  if (!rep || !rep.expenses?.length) return;
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["ردیف", "تاریخ", "موضوع", "دفتر", "مبلغ (تومان)", "توضیح"]];
+  rep.expenses.forEach((e, i) => {
+    lines.push([J.faNum(i + 1), J.formatJalali(e.date), e.category, e.office_name, String(e.amount), e.note || ""]);
+  });
+  lines.push(["", "", "جمع کل", "", String(rep.total), ""]);
+  const csv = "\uFEFF" + lines.map((row) => row.map(cell).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `gozaresh-tankhah-${rep.jy}-${String(rep.jm).padStart(2, "0")}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 /* ---------------- forms: offices & members ---------------- */
@@ -1519,6 +1724,36 @@ const actions = {
     state.taskFilter = d.filter;
     render();
   },
+  "task-priority": (d) => {
+    state.taskPriority = d.priority || "";
+    render();
+  },
+  "appt-status-filter": (d) => {
+    state.apptStatus = d.status || "";
+    render();
+  },
+  "report-month": (d) => {
+    state.reportOffset = Math.max(0, (state.reportOffset || 0) + (d.dir === "prev" ? 1 : -1));
+    render();
+  },
+  "export-expenses": () => {
+    exportExpensesCsv();
+    toast("فایل خروجی ساخته شد");
+  },
+  "expense-detail": (d) => openExpenseDetail(Number(d.id)),
+  "att-view": (d) => showAttachment(Number(d.id)),
+  "att-delete": (d) =>
+    confirmDialog("این پیوست حذف شود؟", async () => {
+      await api(`/api/attachments/${d.id}`, { method: "DELETE" });
+      toast("پیوست حذف شد");
+      const owner = d.owner;
+      const ownerId = Number(d.ownerId);
+      setTimeout(() => {
+        render();
+        if (owner === "appointment") openAppointmentDetail(ownerId);
+        else openExpenseDetail(ownerId);
+      }, 80);
+    }),
   "cash-tab": (d) => {
     state.cashTab = d.tab;
     render();
@@ -1713,11 +1948,25 @@ const forms = {
     };
     if (el("needs_approval")) payload.needs_approval = el("needs_approval").checked;
     if (val("office_id")) payload.office_id = Number(val("office_id"));
+    let apptId = id ? Number(id) : 0;
     if (id) {
       if (val("status")) payload.status = val("status");
       await api(`/api/appointments/${id}`, { method: "PATCH", body: payload });
     } else {
-      await api("/api/appointments", { method: "POST", body: payload });
+      const res = await api("/api/appointments", { method: "POST", body: payload });
+      apptId = Number(res.appointment?.id || 0);
+    }
+    const files = el("attachments")?.files;
+    if (files && files.length && apptId) {
+      toast("در حال بارگذاری پیوست‌ها…");
+      try {
+        await uploadAttachments(files, "appointment", apptId);
+      } catch (err) {
+        closeModal();
+        toast(err.message || "بارگذاری پیوست‌ها ناقص ماند", "error");
+        render();
+        return;
+      }
     }
     closeModal();
     toast(id ? "جلسه به‌روز شد" : "جلسه ثبت شد");
@@ -1775,12 +2024,19 @@ const forms = {
       note: val("note"),
     };
     if (val("office_id")) payload.office_id = Number(val("office_id"));
-    const file = el("receipt")?.files?.[0];
-    if (file) {
-      toast("در حال فشرده‌سازی تصویر…");
-      payload.receipt_image = await compressImage(file);
+    const res = await api("/api/petty-cash/expenses", { method: "POST", body: payload });
+    const files = el("attachments")?.files;
+    if (files && files.length && res.id) {
+      toast("در حال بارگذاری پیوست‌ها…");
+      try {
+        await uploadAttachments(files, "expense", res.id);
+      } catch (err) {
+        closeModal();
+        toast(err.message || "بارگذاری پیوست‌ها ناقص ماند", "error");
+        render();
+        return;
+      }
     }
-    await api("/api/petty-cash/expenses", { method: "POST", body: payload });
     closeModal();
     toast("هزینه ثبت شد");
     render();
@@ -1908,7 +2164,9 @@ document.addEventListener("change", (event) => {
 let searchTimer;
 document.addEventListener("input", (event) => {
   const target = event.target;
-  if (target.matches('[data-search="contacts"]')) {
+  const kind = target.matches("input[data-search]") ? target.dataset.search : "";
+  if (!kind) return;
+  if (kind === "contacts") {
     clearTimeout(searchTimer);
     const value = target.value;
     searchTimer = setTimeout(() => {
@@ -1917,7 +2175,6 @@ document.addEventListener("input", (event) => {
         api(`/api/contacts${value ? `?q=${encodeURIComponent(value)}` : ""}`)
           .then(({ contacts }) => {
             state.contacts = contacts;
-            const current = document.activeElement;
             render().then(() => {
               const field = el("contact-search");
               if (field) {
@@ -1925,12 +2182,39 @@ document.addEventListener("input", (event) => {
                 field.setSelectionRange(field.value.length, field.value.length);
               }
             });
-            return current;
           })
           .catch(() => {});
       }
     }, 320);
+    return;
   }
+  clearTimeout(searchTimer);
+  const value = target.value;
+  searchTimer = setTimeout(() => {
+    if (kind === "tasks") {
+      state.taskQuery = value;
+      if (state.route === "tasks") {
+        render().then(() => {
+          const field = el("task-search");
+          if (field) {
+            field.focus();
+            field.setSelectionRange(field.value.length, field.value.length);
+          }
+        });
+      }
+    } else if (kind === "appointments") {
+      state.apptQuery = value;
+      if (state.route === "calendar") {
+        render().then(() => {
+          const field = el("appt-search");
+          if (field) {
+            field.focus();
+            field.setSelectionRange(field.value.length, field.value.length);
+          }
+        });
+      }
+    }
+  }, 320);
 });
 
 document.addEventListener("keydown", (event) => {

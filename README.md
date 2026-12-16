@@ -113,6 +113,8 @@ deploy.manifest.json  مانیفست انتشار روی Cloudflare
 | `POST /api/appointments/:id/approval` | تأیید یا رد جلسهٔ نیازمند تأیید |
 | `GET/POST/PATCH/DELETE /api/tasks` | وظایف |
 | `GET /api/petty-cash/*`، `POST /api/petty-cash/deposits`، `POST /api/petty-cash/expenses` | تنخواه |
+| `GET /api/reports/expenses?from=&to=` | گزارش ماهانهٔ هزینه‌ها با تفکیک موضوع و دفتر |
+| `GET/POST /api/attachments`، `GET/DELETE /api/attachments/:id` | پیوست عکس یا PDF برای هزینه‌ها و جلسه‌ها (حداکثر ۵ فایل برای هر مورد) |
 | `GET /api/dashboard` | دادهٔ داشبورد و ساخت یادآوری‌ها |
 | `GET /api/notifications`، `POST /api/notifications/read-all` | اعلان‌ها |
 | `GET /api/push/key` | کلید عمومی VAPID برای اشتراک اعلان |
