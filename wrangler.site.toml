@@ -1,0 +1,14 @@
+name = "daftarekareman-site"
+main = "landing/worker.js"
+compatibility_date = "2026-12-10"
+
+routes = [
+  { pattern = "daftarekareman.ir", custom_domain = true },
+  { pattern = "www.daftarekareman.ir", custom_domain = true }
+]
+
+[assets]
+directory = "landing"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true
