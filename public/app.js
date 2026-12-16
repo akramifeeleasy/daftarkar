@@ -571,7 +571,6 @@ function renderAuth() {
             <label class="field"><span>شمارهٔ موبایل</span><input id="phone" class="phone-input" type="tel" inputmode="tel" placeholder="09121234567" autocomplete="username" required /></label>
             <label class="field"><span>رمز ۴ رقمی</span><input id="pin" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="current-password" required /></label>
             <button class="btn primary block" type="submit">ورود به دفتر</button>
-            <p class="auth-foot"><button class="link-btn" type="button" data-action="auth-mode" data-mode="forgot">رمز را فراموش کرده‌ام؟</button></p>
           </form>`;
 
   $root.innerHTML = `<div class="auth-wrap">
