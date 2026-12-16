@@ -288,32 +288,6 @@ export function createApi(db) {
     return Number(dep) - Number(exp);
   }
 
-  async function checkCashWarning(companyRow) {
-    const limit = Number(companyRow.petty_cash_limit) || 0;
-    if (!limit) return;
-    const activity = (await one(
-      `SELECT (SELECT COUNT(*) FROM petty_cash_deposits WHERE company_id = ?) +
-              (SELECT COUNT(*) FROM petty_cash_expenses WHERE company_id = ?) AS c`,
-      companyRow.id, companyRow.id,
-    )).c;
-    if (!Number(activity)) return;
-    const balance = await cashBalance(companyRow.id);
-    if (balance >= limit * 0.2) return;
-    const owner = await one("SELECT id FROM users WHERE company_id = ? AND role = 'owner' AND active = 1", companyRow.id);
-    const lastExpense = await one(
-      "SELECT e.*, o.name AS office_name FROM petty_cash_expenses e JOIN offices o ON o.id = e.office_id WHERE e.company_id = ? ORDER BY e.date DESC, e.id DESC LIMIT 1",
-      companyRow.id,
-    );
-    const manager = lastExpense
-      ? await one("SELECT id FROM users WHERE office_id = ? AND role = 'office_manager' AND active = 1", lastExpense.office_id)
-      : null;
-    const body = `موجودی تنخواه ${Math.max(0, Math.round((balance / limit) * 100))}٪ سقف است. لطفاً تنخواه را شارژ کنید.`;
-    const targets = [owner?.id, manager?.id].filter(Boolean);
-    for (const userId of targets) {
-      await notify(companyRow.id, userId, "cash_warning", "هشدار موجودی تنخواه", body, `cash:${lastExpense?.id ?? 0}:${userId}`);
-    }
-  }
-
   async function generateReminders(user) {
     const today = todayISO();
     const tomorrow = addDays(today, 1);
@@ -360,8 +334,6 @@ export function createApi(db) {
       }
     }
 
-    const comp = await company(user);
-    if (comp) await checkCashWarning(comp);
   }
 
   // ---------- routes ----------
@@ -1099,8 +1071,6 @@ export function createApi(db) {
       "INSERT INTO petty_cash_deposits (company_id, amount, note, date, created_by_user_id, created_at) VALUES (?,?,?,?,?,?)",
       user.company_id, amount, body.note || null, date, user.id, now(),
     );
-    const comp = await company(user);
-    await checkCashWarning(comp);
     return json({ ok: true, summary: await cashSummary(user) });
   });
 
@@ -1131,7 +1101,6 @@ export function createApi(db) {
     const amount = requireAmount(body.amount);
     const category = requireText(body.category, "موضوع هزینه", 120);
     const date = requireIsoDate(body.date || todayISO(), "تاریخ", { allowFuture: false });
-    const comp = await company(user);
     const balance = await cashBalance(user.company_id);
     if (balance - amount < 0) {
       throw new ApiError(`موجودی تنخواه کافی نیست. موجودی فعلی: ${balance.toLocaleString("en-US")} تومان`);
@@ -1146,7 +1115,6 @@ export function createApi(db) {
        VALUES (?,?,?,?,?,?,?,?,?)`,
       user.company_id, officeId, amount, category, body.note || null, receipt, date, user.id, now(),
     );
-    await checkCashWarning(comp);
     return json({ ok: true, id: Number(expRow.lastInsertRowid), summary: await cashSummary(user) });
   });
 

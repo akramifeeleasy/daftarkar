@@ -513,11 +513,6 @@ function taskItem(t, { showOffice = false } = {}) {
   </div>`;
 }
 
-function cashProgress(balance, limit) {
-  const pct = limit > 0 ? Math.max(0, Math.min(100, Math.round((balance / limit) * 100))) : 0;
-  return `<div class="progress ${pct < 20 ? "low" : ""}"><i style="width:${pct}%"></i></div>`;
-}
-
 function layout(content) {
   const role = state.me.role;
   const canWriteTab = role !== "team";
@@ -767,10 +762,8 @@ function viewDesk(d) {
     ${cash && canFeature("cash") ? `<div class="cash-hero" data-action="go" data-route="cash" style="cursor:pointer">
       <div class="cash-row">
         <div><div class="cash-label">تنخواه دفتر</div><div class="cash-amount">${J.faMoney(cash.balance)} <span>تومان</span></div></div>
-        <span class="chip ${cash.low ? "st-cancelled" : "st-confirmed"}">${J.faNum(cash.ratio)}٪ سقف</span>
       </div>
-      ${cashProgress(cash.balance, cash.limit)}
-      <div class="cash-meta"><span>سقف: ${J.faMoney(cash.limit)}</span><span>هزینهٔ این ماه: ${J.faMoney(cash.spent_this_month)}</span></div>
+      <div class="cash-meta"><span>هزینهٔ این ماه: ${J.faMoney(cash.spent_this_month)}</span></div>
     </div>` : ""}`;
 }
 
@@ -810,10 +803,8 @@ async function viewOverview(d) {
           <div class="cash-label">موجودی تنخواه شرکت</div>
           <div class="cash-amount">${J.faMoney(cash.balance)} <span>تومان</span></div>
         </div>
-        <span class="chip ${cash.low ? "st-cancelled" : "st-confirmed"}">${J.faNum(cash.ratio)}٪ سقف</span>
       </div>
-      ${cashProgress(cash.balance, cash.limit)}
-      <div class="cash-meta"><span>سقف: ${J.faMoney(cash.limit)}</span><span>هزینهٔ این ماه: ${J.faMoney(cash.spent_this_month)}</span></div>
+      <div class="cash-meta"><span>هزینهٔ این ماه: ${J.faMoney(cash.spent_this_month)}</span></div>
     </div>` : ""}
 
     ${quick.length ? `<div class="quick-row" style="${quick.length === 1 ? "grid-template-columns:1fr" : ""}">${quick.join("")}</div>` : ""}
@@ -997,14 +988,9 @@ async function viewCash() {
     <div class="cash-hero" style="margin-top:0">
       <div class="cash-row">
         <div><div class="cash-label">موجودی فعلی</div><div class="cash-amount">${J.faMoney(bal.balance)} <span>تومان</span></div></div>
-        <span class="chip ${bal.low ? "st-cancelled" : "st-confirmed"}">${J.faNum(bal.ratio)}٪ سقف</span>
       </div>
-      ${cashProgress(bal.balance, bal.limit)}
-      <div class="cash-meta"><span>سقف: ${J.faMoney(bal.limit)}</span><span>هزینهٔ این ماه: ${J.faMoney(bal.spent_this_month)}</span></div>
+      <div class="cash-meta"><span>هزینهٔ این ماه: ${J.faMoney(bal.spent_this_month)}</span></div>
     </div>
-    ${bal.low ? `<div class="card" style="margin-top:12px;border-color:rgba(255,93,108,.4);padding:12px;display:flex;gap:10px;align-items:center">
-      <span style="color:var(--red)">${icon("alert")}</span><span class="small">موجودی زیر ۲۰٪ سقف است. تنخواه را شارژ کنید.</span>
-    </div>` : ""}
     <div class="quick-row" style="grid-template-columns:1fr 1fr">
       <button class="quick" data-action="new-deposit" style="border-color:rgba(62,207,142,.4);color:#8eeac1">${icon("plus")}واریز به تنخواه</button>
       <button class="quick" data-action="new-expense">${icon("plus")}ثبت هزینه</button>
@@ -1164,13 +1150,11 @@ async function viewSettings() {
           <span class="meta small muted" style="display:block" dir="ltr">${J.faNum(state.me.phone)}</span></div>
       </div>
       <div class="stat-line"><span class="muted">شرکت</span><span>${esc(state.company?.name || "")}</span></div>
-      <div class="stat-line"><span class="muted">سقف تنخواه</span><span>${J.faMoney(state.company?.petty_cash_limit || 0)} تومان</span></div>
     </div>
     ${pushCard(push)}
     <div class="modal-actions">
       <button class="btn ghost" style="justify-content:flex-start" data-action="edit-profile">${icon("user")}ویرایش نام من</button>
       <button class="btn ghost" style="justify-content:flex-start" data-action="change-pin">${icon("shield")}تغییر رمز ۴ رقمی</button>
-      ${isOwner ? `<button class="btn ghost" style="justify-content:flex-start" data-action="company-limit">${icon("wallet")}سقف تنخواه شرکت</button>` : ""}
       <button class="btn ghost" style="justify-content:flex-start" data-action="dashboard-layout">${icon("grid")}چیدمان داشبورد</button>
       ${isOwner ? `<button class="btn ghost" style="justify-content:flex-start" data-action="go" data-route="offices">${icon("building")}دفاتر و تیم</button>` : ""}
       ${state.me.role === "office_manager" && canFeature("team") ? `<button class="btn ghost" style="justify-content:flex-start" data-action="go" data-route="team">${icon("users")}تیم دفتر</button>` : ""}
@@ -1696,17 +1680,6 @@ function openChangePinForm() {
   });
 }
 
-function openCompanyLimitForm() {
-  openModal({
-    title: "سقف تنخواه شرکت",
-    body: `<form data-form="company-limit">
-      <label class="field"><span>سقف (تومان)</span><input id="limit" class="phone-input" type="text" inputmode="numeric" value="${state.company?.petty_cash_limit || 0}" required /></label>
-      <p class="muted small" style="margin-bottom:12px">هزینه بیش از موجودی ثبت نمی‌شود.</p>
-      <button class="btn primary block" type="submit">ذخیره</button>
-    </form>`,
-  });
-}
-
 /* ---------------- action handlers ---------------- */
 const actions = {
   "close-modal": () => closeModal(),
@@ -1864,7 +1837,6 @@ const actions = {
   },
   "edit-profile": () => openProfileForm(),
   "change-pin": () => openChangePinForm(),
-  "company-limit": () => openCompanyLimitForm(),
   "push-on": async () => {
     await enablePush();
     toast("اعلان‌ها روشن شد");
@@ -2101,16 +2073,6 @@ const forms = {
     });
     closeModal();
     toast("رمز تغییر کرد");
-  },
-  async "company-limit"() {
-    const res = await api("/api/company", {
-      method: "PATCH",
-      body: { petty_cash_limit: J.toLatinDigits(val("limit")) },
-    });
-    state.company = res.company;
-    closeModal();
-    toast("سقف تنخواه ذخیره شد");
-    render();
   },
 };
 
