@@ -302,6 +302,24 @@ main { position: relative; z-index: 1; }
 .cta-box .sub { position: relative; }
 .cta-box .btn { position: relative; }
 
+/* ---------- contact ---------- */
+.contact-grid { display: grid; grid-template-columns: 1fr; gap: 16px; max-width: 720px; margin: 0 auto; }
+.contact-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 26px; border-radius: var(--radius); text-align: center;
+  background: linear-gradient(160deg, var(--card), var(--bg-soft));
+  border: 1px solid var(--line);
+  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.contact-card:hover { transform: translateY(-4px); border-color: rgba(255,122,41,0.4); box-shadow: 0 24px 50px rgba(0,0,0,0.35); }
+.contact-ico {
+  width: 52px; height: 52px; display: grid; place-items: center;
+  font-size: 24px; border-radius: 15px; margin-bottom: 8px;
+  background: rgba(255,122,41,0.1); border: 1px solid rgba(255,122,41,0.22);
+}
+.contact-label { color: var(--muted); font-size: 13px; }
+.contact-value { color: var(--text); font-weight: 700; font-size: 16px; direction: ltr; }
+
 /* ---------- footer ---------- */
 footer {
   position: relative; z-index: 1;
@@ -326,6 +344,7 @@ footer {
   .nav-links { display: flex; }
   .grid { grid-template-columns: repeat(3, 1fr); }
   .roles { grid-template-columns: repeat(3, 1fr); }
+  .contact-grid { grid-template-columns: 1fr 1fr; }
   .why-box ul { grid-template-columns: 1fr 1fr; column-gap: 24px; }
   .mockup-section { padding: 20px 20px 80px; }
 }
